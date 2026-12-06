@@ -1,19 +1,105 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk", sans-serif;
+
+  /* Brand Scale: Deep Medical Teal / Emerald (#0F766E anchor) */
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+  --color-brand-900: #134e4a;
+  --color-brand-950: #042f2e;
+
+  /* Accent Scale: Warm Amber (Streaks, Highlights, Premium) */
+  --color-accent-50: #fffbeb;
+  --color-accent-100: #fef3c7;
+  --color-accent-200: #fde68a;
+  --color-accent-300: #fcd34d;
+  --color-accent-400: #fbbf24;
+  --color-accent-500: #f59e0b;
+  --color-accent-600: #d97706;
+  --color-accent-700: #b45309;
+  --color-accent-800: #92400e;
+  --color-accent-900: #78350f;
+  --color-accent-950: #451a03;
+
+  /* Semantic - Success (Correct answers, positive metrics) */
+  --color-success-50: #ecfdf5;
+  --color-success-100: #d1fae5;
+  --color-success-200: #a7f3d0;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+
+  /* Semantic - Danger (Incorrect answers, destructive actions) */
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  /* Semantic - Warning */
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+
+  /* Semantic - Info */
+  --color-info-50: #f0f9ff;
+  --color-info-100: #e0f2fe;
+  --color-info-500: #0284c7;
+  --color-info-600: #0369a1;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
 }
 
-/* Custom modern scrollbars */
+/* Base styling & typography */
+html {
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #090d16;
+  color: #f8fafc;
+  min-height: 100vh;
+}
+
+/* Universal accessible focus outline */
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Tabular figures for data tables, timers, countdowns, scores */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modern refined scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -25,175 +111,23 @@
   background: #334155;
 }
 
-/* Custom form and checkbox inputs */
+/* Form inputs & checkboxes */
 input[type="checkbox"] {
-  accent-color: #10b981;
+  accent-color: var(--color-brand-600);
 }
 
-/* Light Theme Overrides */
+input[type="range"] {
+  accent-color: var(--color-brand-500);
+}
+
+/* Light Mode System Configuration */
 .light {
   color-scheme: light;
 }
 
 .light body {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-}
-
-.light .bg-slate-950 {
-  background-color: #f8fafc !important;
-}
-
-.light .bg-slate-900 {
-  background-color: #ffffff !important;
-}
-
-.light .bg-slate-850 {
-  background-color: #f8fafc !important;
-}
-
-.light .bg-slate-800 {
-  background-color: #f1f5f9 !important;
-}
-
-.light .bg-slate-900\/40 {
-  background-color: rgba(241, 245, 249, 0.4) !important;
-}
-
-.light .bg-slate-950\/20 {
-  background-color: #f1f5f9 !important;
-}
-
-.light .bg-slate-950\/30 {
-  background-color: #e2e8f0 !important;
-}
-
-.light .bg-slate-950\/40 {
-  background-color: #e2e8f0 !important;
-}
-
-.light .bg-slate-950\/50 {
-  background-color: #cbd5e1 !important;
-}
-
-.light .bg-slate-950\/60 {
-  background-color: #cbd5e1 !important;
-}
-
-.light .bg-slate-950\/75 {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-}
-
-.light .bg-slate-800\/80 {
-  background-color: #e2e8f0 !important;
-}
-
-.light .bg-emerald-500\/5 {
-  background-color: rgba(16, 185, 129, 0.08) !important;
-}
-
-.light .bg-emerald-500\/10 {
-  background-color: rgba(16, 185, 129, 0.15) !important;
-}
-
-.light .bg-red-500\/5 {
-  background-color: rgba(239, 68, 68, 0.08) !important;
-}
-
-.light .bg-red-500\/10 {
-  background-color: rgba(239, 68, 68, 0.15) !important;
-}
-
-.light .border-slate-850 {
-  border-color: #e2e8f0 !important;
-}
-
-.light .bg-slate-900\/60 {
-  background-color: rgba(255, 255, 255, 0.9) !important;
-}
-
-.light .bg-indigo-950\/20 {
-  background-color: rgba(99, 102, 241, 0.05) !important;
-}
-
-.light .bg-emerald-950\/20 {
-  background-color: rgba(16, 185, 129, 0.05) !important;
-}
-
-.light .border-slate-800 {
-  border-color: #e2e8f0 !important;
-}
-
-.light .border-slate-900 {
-  border-color: #f1f5f9 !important;
-}
-
-.light .border-slate-700 {
-  border-color: #cbd5e1 !important;
-}
-
-.light .text-slate-100 {
-  color: #0f172a !important;
-}
-
-.light .text-slate-200 {
-  color: #1e293b !important;
-}
-
-.light .text-slate-300 {
-  color: #334155 !important;
-}
-
-.light .text-slate-400 {
-  color: #64748b !important;
-}
-
-.light .text-slate-500 {
-  color: #94a3b8 !important;
-}
-
-.light .text-white {
-  color: #0f172a !important;
-}
-
-.light .hover\:bg-slate-800:hover {
-  background-color: #e2e8f0 !important;
-}
-
-.light .hover\:bg-slate-700:hover {
-  background-color: #e2e8f0 !important;
-}
-
-.light .hover\:text-white:hover {
-  color: #030712 !important;
-}
-
-.light .shadow-xl {
-  shadow-color: rgba(15, 23, 42, 0.05) !important;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.05) !important;
-}
-
-.light .bg-gradient-to-r {
-  background-image: none !important;
-  background-color: #ffffff !important;
-}
-
-.light .bg-gradient-to-b {
-  background-image: none !important;
-  background-color: #f1f5f9 !important;
-}
-
-.light .text-emerald-400 {
-  color: #059669 !important; /* Darker green for readability on white */
-}
-
-.light .border-slate-800 {
-  border-color: #e2e8f0 !important;
-}
-
-.light ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background-color: #f8fafc;
+  color: #0f172a;
 }
 
 .light ::-webkit-scrollbar-thumb {
@@ -204,177 +138,71 @@ input[type="checkbox"] {
   background: #94a3b8;
 }
 
-/* Specific overrides for MCQ Options & Explanations in Light Theme */
-.light .w-full.text-left.p-4.rounded-xl.border {
-  background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
-  color: #1e293b !important;
-}
-
-.light .w-full.text-left.p-4.rounded-xl.border:hover {
-  background-color: #f8fafc !important;
-  border-color: #94a3b8 !important;
-}
-
-/* Selected option states (unanswered or general) */
-.light .border-indigo-500,
-.light .border-indigo-500.bg-indigo-500\/5 {
-  background-color: rgba(99, 102, 241, 0.08) !important;
-  border-color: #6366f1 !important;
-  color: #3730a3 !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2) !important;
-}
-
-.light .border-emerald-500.bg-emerald-500\/5.text-white {
-  background-color: rgba(16, 185, 129, 0.12) !important;
-  border-color: #10b981 !important;
-  color: #065f46 !important;
-}
-
-/* Circle badge letters inside option buttons (A, B, C, D) */
-.light .w-full.text-left.p-4.rounded-xl.border span.rounded-full {
-  background-color: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #475569 !important;
-}
-
-/* Explanations boxes: force a clear whitish background and solid dark slate/charcoal text */
-.light .bg-slate-950\/75,
+/* Light Theme Surface Ramps (replaces repetitive !important overrides) */
 .light .bg-slate-950 {
-  background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
+  background-color: #f8fafc;
 }
 
-.light .bg-slate-950\/75 text-slate-300,
-.light .bg-slate-950\/75 .text-slate-300,
-.light .bg-slate-950\/75 div,
-.light .bg-slate-950\/75 p,
-.light .bg-slate-950\/75 span,
-.light .bg-slate-950\/75 li {
-  color: #1e293b !important;
+.light .bg-slate-900 {
+  background-color: #ffffff;
 }
 
-/* Correct/Incorrect option styling overrides */
-.light .bg-emerald-500\/10,
-.light .bg-emerald-500\/5 {
-  background-color: rgba(16, 185, 129, 0.12) !important;
-  border-color: rgba(16, 185, 129, 0.4) !important;
-  color: #065f46 !important;
+.light .bg-slate-850,
+.light .bg-slate-900\/60,
+.light .bg-slate-900\/40 {
+  background-color: #ffffff;
 }
 
-.light .bg-red-500\/10,
-.light .bg-red-500\/5 {
-  background-color: rgba(239, 68, 68, 0.1) !important;
-  border-color: rgba(239, 68, 68, 0.3) !important;
-  color: #991b1b !important;
+.light .bg-slate-800 {
+  background-color: #f1f5f9;
 }
 
-/* Ensure text elements inside option buttons are dark */
-.light .w-full.text-left.p-4.rounded-xl.border span {
-  color: inherit !important;
+.light .bg-slate-800\/80,
+.light .bg-slate-950\/50,
+.light .bg-slate-950\/60 {
+  background-color: #e2e8f0;
 }
 
-.light .w-full.text-left.p-4.rounded-xl.border span.rounded-full {
-  color: #475569 !important;
+.light .border-slate-850,
+.light .border-slate-800,
+.light .border-slate-700 {
+  border-color: #e2e8f0;
 }
 
-/* Custom slider range styling for light/dark themes */
-input[type="range"] {
-  background-color: #090d16 !important;
+.light .border-slate-900 {
+  border-color: #f1f5f9;
 }
 
-.light input[type="range"] {
-  background-color: #cbd5e1 !important;
+.light .text-slate-100,
+.light .text-white {
+  color: #0f172a;
 }
 
-/* Spreadsheet Grid Light Mode Overrides */
-.light table input,
-.light table textarea {
-  color: #0f172a !important;
+.light .text-slate-200 {
+  color: #1e293b;
 }
 
-.light table select {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
+.light .text-slate-300 {
+  color: #334155;
 }
 
-.light table select option {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
+.light .text-slate-400 {
+  color: #64748b;
 }
 
-.light table input::placeholder,
-.light table textarea::placeholder {
-  color: #94a3b8 !important;
+.light .text-slate-500 {
+  color: #94a3b8;
 }
 
-/* Ensure that when editing (focused), the input box background is white and text is highly visible */
-.light table input:focus,
-.light table textarea:focus,
-.light .focus\:bg-slate-950:focus {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-  box-shadow: 0 0 0 2px #10b981 !important;
+.light .hover\:bg-slate-800:hover,
+.light .hover\:bg-slate-700:hover {
+  background-color: #f1f5f9;
 }
 
-/* Ensure white text whenever #7f22fe is used as background */
-.bg-\[\#7f22fe\],
-.bg-\[\#7F22FE\],
-[style*="#7f22fe" i],
-[style*="7f22fe" i],
-[style*="rgb(127, 34, 254)"],
-[style*="rgb(127,34,254)"] {
-  color: #ffffff !important;
+.light .hover\:text-white:hover {
+  color: #030712;
 }
 
-.light .bg-\[\#7f22fe\],
-.light .bg-\[\#7F22FE\],
-.light [style*="#7f22fe" i],
-.light [style*="7f22fe" i],
-.light [style*="rgb(127, 34, 254)"],
-.light [style*="rgb(127,34,254)"] {
-  color: #ffffff !important;
+.light .shadow-xl {
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
 }
-
-.bg-\[\#7f22fe\] *,
-.bg-\[\#7F22FE\] *,
-[style*="#7f22fe" i] *,
-[style*="7f22fe" i] *,
-[style*="rgb(127, 34, 254)"] *,
-[style*="rgb(127,34,254)"] * {
-  --tw-text-opacity: 1 !important;
-  color: rgba(255, 255, 255, var(--tw-text-opacity)) !important;
-}
-
-.light .bg-\[\#7f22fe\] *,
-.light .bg-\[\#7F22FE\] *,
-.light [style*="#7f22fe" i] *,
-.light [style*="7f22fe" i] *,
-.light [style*="rgb(127, 34, 254)"] *,
-.light [style*="rgb(127,34,254)"] * {
-  --tw-text-opacity: 1 !important;
-  color: rgba(255, 255, 255, var(--tw-text-opacity)) !important;
-}
-
-/* Exclude active form inputs/textareas inside #7f22fe elements from being forced to white */
-.bg-\[\#7f22fe\] input,
-.bg-\[\#7f22fe\] textarea,
-.bg-\[\#7f22fe\] select,
-[style*="#7f22fe" i] input,
-[style*="#7f22fe" i] textarea,
-[style*="#7f22fe" i] select {
-  color: #0f172a !important;
-}
-
-/* Force standard Lucide/SVG icons to render as white on #7f22fe background */
-.bg-\[\#7f22fe\] svg,
-.bg-\[\#7F22FE\] svg,
-[style*="#7f22fe" i] svg,
-[style*="7f22fe" i] svg {
-  stroke: #ffffff !important;
-}
-
-
-

@@ -193,6 +193,25 @@ export default function LandingPage({
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
 
+  // Interactive Hero Exam Simulator State
+  const [heroSelectedOption, setHeroSelectedOption] = useState<number | null>(null);
+  const [heroSubmitted, setHeroSubmitted] = useState<boolean>(false);
+  const [heroTimerSeconds, setHeroTimerSeconds] = useState<number>(10784); // 02:59:44 live countdown
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHeroTimerSeconds(prev => (prev > 0 ? prev - 1 : 10800));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const formatHeroTimer = (seconds: number) => {
+    const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
+    const m = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+    const s = (seconds % 60).toString().padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  };
+
   // Fallback Student Reviews / Testimonials
   const testimonialsList = useMemo(() => {
     if (cmsContent?.testimonials && cmsContent.testimonials.length > 0) {
@@ -518,101 +537,385 @@ export default function LandingPage({
         </AnimatePresence>
       </header>
 
-      {/* 2. MAIN TAB CONTENT */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        
-        {/* ======================= TAB: HOME / LANDING ======================= */}
-        {activeTab === 'home' && (
-          <div className="space-y-16 sm:space-y-24">
-            
-            {/* HERO SECTION WITH IMMERSIVE BACKGROUND */}
-            <div className="relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 text-white">
-              {/* Background Photo Template of Multi-Disciplinary Professionals (Doctors, Engineers, Nurses, Officers) */}
-              <div className="absolute inset-0 z-0">
-                <img 
-                  src="https://t4.ftcdn.net/jpg/01/80/09/15/360_F_180091564_ROmI0vsrelco6h4P6enGBP2DS0n55SFN.jpg" 
-                  alt="Doctors, engineers, nurses and professionals team" 
-                  className="w-full h-full object-cover object-center transform scale-100 opacity-90"
-                  referrerPolicy="no-referrer"
-                />
-                {/* Deep Dark Vignette Overlay for crisp light text contrast in both Light and Dark themes */}
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/65" />
-                <div className="absolute inset-0 bg-radial-at-c from-emerald-500/20 via-slate-950/50 to-slate-950/85 pointer-events-none" />
-              </div>
+      {/* 2. FULL WIDTH HERO SECTION (TAB: HOME) */}
+      {activeTab === 'home' && (
+        <section className={`w-full border-b transition-colors relative overflow-hidden ${
+          isDark 
+            ? 'bg-[#090d16] border-slate-800 text-slate-100' 
+            : 'bg-slate-50 border-slate-200 text-slate-900'
+        }`}>
+          {/* Subtle Tech Dot-Grid Background & Soft Brand Glow */}
+          <div 
+            className="absolute inset-0 pointer-events-none opacity-20"
+            style={{
+              backgroundImage: isDark
+                ? 'radial-gradient(#14b8a6 1px, transparent 1px)'
+                : 'radial-gradient(#0f766e 1px, transparent 1px)',
+              backgroundSize: '24px 24px'
+            }}
+          />
+          <div className="absolute -top-32 -right-32 w-96 h-96 bg-brand-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-brand-700/10 rounded-full blur-3xl pointer-events-none" />
 
-              {/* Foreground Hero Content with crisp light typography in all theme modes */}
-              <div className="relative z-10 text-center max-w-4xl mx-auto px-4 sm:px-8 py-10 sm:py-16 space-y-6 text-white">
-                <p className="text-xs sm:text-sm font-bold text-emerald-300 tracking-wide !text-emerald-300">
-                  MECEE-PG • IOE • NMCLE • MECEE-BL • Nursing • Loksewa
-                </p>
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              {/* Left Column: Headlines, Subtitle, CTAs & Micro Trust */}
+              <div className="lg:col-span-7 space-y-6 text-left">
+                {/* Eyebrow Pill */}
+                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${
+                  isDark
+                    ? 'bg-teal-950/80 border border-teal-800/80 text-teal-300'
+                    : 'bg-teal-50 border border-teal-200 text-teal-800'
+                }`}>
+                  <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
+                  <span>2026 Official Syllabus & Blueprint Aligned</span>
+                </div>
 
-                <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-tight sm:leading-none text-white !text-white drop-shadow-lg">
+                {/* Hero Title */}
+                <h1 className={`text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight font-display ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}>
                   {cmsContent?.heroTitle ? (
-                    <span dangerouslySetInnerHTML={{ __html: cmsContent.heroTitle.replace('Precision High-Yield MCQs', '<span class="bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent">Precision High-Yield MCQs</span>') }} />
+                    <span dangerouslySetInnerHTML={{ 
+                      __html: cmsContent.heroTitle.replace(
+                        'Precision High-Yield MCQs', 
+                        `<span class="${isDark ? 'text-teal-400' : 'text-teal-700'}">Precision High-Yield MCQs</span>`
+                      ) 
+                    }} />
                   ) : (
                     <>
-                      Master Your Competitive & Licensing Exams with{" "}
-                      <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent">
+                      Master Your Medical & Licensing Exams with{" "}
+                      <span className={isDark ? 'text-teal-400' : 'text-teal-700'}>
                         Precision High-Yield MCQs
                       </span>
                     </>
                   )}
                 </h1>
 
-                <p className="text-base sm:text-xl max-w-2xl mx-auto leading-relaxed font-medium text-slate-100 !text-slate-100 drop-shadow-md">
-                  {cmsContent?.heroDescription || "Nepal's premier preparation hub for Medical, Engineering, Nursing, Licensing, and Loksewa exams. Features official blueprints, instant AI tutors, full curriculum notes, and real-time timed test simulations."}
+                {/* Subtitle */}
+                <p className={`text-base sm:text-lg leading-relaxed max-w-xl font-normal ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}>
+                  {cmsContent?.heroDescription || "Nepal's premier preparation arena for MECEE-PG, NMCLE, NLEN, and Loksewa. Timed simulations, instant AI pathophysiological breakdowns, and verified blueprints."}
                 </p>
 
                 {/* Action Buttons */}
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
                   <button
                     onClick={onSignUpClick}
-                    className="w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 hover:from-emerald-300 hover:to-teal-200 shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-2 text-base transform hover:-translate-y-0.5 transition-all"
+                    className="px-6 py-3.5 rounded-lg font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm flex items-center justify-center gap-2 text-sm sm:text-base transition-all active:scale-[0.98]"
                   >
                     <span>Start Free Practice</span>
-                    <ArrowRight className="w-4 h-4 text-slate-950" />
+                    <ArrowRight className="w-4 h-4 text-white" />
                   </button>
 
                   <button
                     onClick={() => { setActiveTab('exams'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                    className="w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold border backdrop-blur-md flex items-center justify-center gap-2 text-base transition-all border-slate-600 bg-slate-900/90 hover:bg-slate-800 text-white !text-white shadow-md"
+                    className={`px-5 py-3.5 rounded-lg font-semibold border flex items-center justify-center gap-2 text-sm sm:text-base transition-all active:scale-[0.98] ${
+                      isDark
+                        ? 'border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-200'
+                        : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800 shadow-xs'
+                    }`}
                   >
-                    <BookOpen className="w-4 h-4 text-emerald-400" />
-                    <span className="text-white !text-white">Explore Target Exams & Syllabus</span>
+                    <BookOpen className={`w-4 h-4 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                    <span>Explore Target Exams</span>
                   </button>
                 </div>
 
-                {/* Quick Trust Highlights */}
-                <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-3xl mx-auto text-left">
-                  {[
-                    { title: "25,000+", desc: "Verified MCQs & Notes", icon: BookMarked },
-                    { title: "Official", desc: "MEC, IOE & NMC Blueprints", icon: Target },
-                    { title: "AI Tutor", desc: "Instant Rationale & Mnemonics", icon: BrainCircuit },
-                    { title: "95.2%", desc: "Student Pass Rate", icon: Award }
-                  ].map((stat, idx) => {
-                    const Icon = stat.icon;
-                    return (
-                      <div 
-                        key={idx} 
-                        className="p-3.5 rounded-2xl border backdrop-blur-md bg-slate-900/90 border-slate-700 text-white shadow-lg flex items-center gap-3"
-                      >
-                        <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-300 shrink-0">
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="font-extrabold text-sm leading-tight text-white !text-white">
-                            {stat.title}
-                          </div>
-                          <div className="text-[11px] font-medium text-slate-200 !text-slate-200">
-                            {stat.desc}
-                          </div>
-                        </div>
+                {/* Micro Trust Bullets */}
+                <div className={`pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium ${
+                  isDark ? 'text-slate-400' : 'text-slate-600'
+                }`}>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                    <span>Free trial modules</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                    <span>Official past questions</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                    <span>No credit card required</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Live Interactive Exam Simulation Card */}
+              <div className="lg:col-span-5 relative">
+                {/* Floating Micro-Badge Top Right */}
+                <div className={`absolute -top-3 -right-2 hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-lg backdrop-blur-md z-20 ${
+                  isDark
+                    ? 'bg-slate-900/95 border border-amber-500/30 text-amber-300'
+                    : 'bg-white border border-amber-200 text-amber-800'
+                }`}>
+                  <Flame className={`w-3.5 h-3.5 ${isDark ? 'text-amber-400 fill-amber-400' : 'text-amber-600 fill-amber-600'}`} />
+                  <span>14-Day Study Streak</span>
+                </div>
+
+                {/* Main Simulator Card */}
+                <div className={`relative rounded-xl border p-5 sm:p-6 shadow-xl space-y-4 text-left transition-all ${
+                  isDark
+                    ? 'bg-slate-900 border-slate-800 text-slate-100 hover:border-teal-500/40'
+                    : 'bg-white border-slate-200 text-slate-900 hover:border-teal-400 shadow-md'
+                }`}>
+                  {/* Simulator Header */}
+                  <div className={`flex items-center justify-between border-b pb-3 ${
+                    isDark ? 'border-slate-800' : 'border-slate-100'
+                  }`}>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[11px] font-bold uppercase tracking-wider ${
+                          isDark ? 'text-teal-400' : 'text-teal-700'
+                        }`}>
+                          NMCLE / MECEE-PG
+                        </span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium border ${
+                          isDark
+                            ? 'bg-teal-950 text-teal-300 border-teal-800/60'
+                            : 'bg-teal-50 text-teal-800 border-teal-200'
+                        }`}>
+                          CSQ High-Yield
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div className={`text-xs font-medium ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                      }`}>
+                        Question 14 of 200
+                      </div>
+                    </div>
+
+                    {/* Live Exam Countdown Timer */}
+                    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono tabular-nums border ${
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 text-slate-200'
+                        : 'bg-slate-100 border-slate-200 text-slate-800'
+                    }`}>
+                      <Clock className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                      <span>{formatHeroTimer(heroTimerSeconds)}</span>
+                    </div>
+                  </div>
+
+                  {/* Question Vignette */}
+                  <div className="space-y-2">
+                    <p className={`text-xs sm:text-sm font-medium leading-relaxed ${
+                      isDark ? 'text-slate-100' : 'text-slate-900'
+                    }`}>
+                      A 52-year-old male presents with diaphoresis and severe retrosternal chest pain radiating to his left jaw. ECG reveals ST-segment elevation in leads <span className={`font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>II, III, and aVF</span>. Which coronary artery is most likely occluded?
+                    </p>
+                  </div>
+
+                  {/* Options (Interactive!) */}
+                  <div className="space-y-2">
+                    {[
+                      { id: 0, letter: "A", text: "Left Anterior Descending Artery (LAD)" },
+                      { id: 1, letter: "B", text: "Right Coronary Artery (RCA)" },
+                      { id: 2, letter: "C", text: "Left Circumflex Artery (LCx)" },
+                      { id: 3, letter: "D", text: "Left Main Coronary Artery (LMCA)" },
+                    ].map(opt => {
+                      const isSelected = heroSelectedOption === opt.id;
+                      const isCorrect = opt.id === 1;
+
+                      let btnStyle = isDark
+                        ? "border-slate-800 bg-slate-950 hover:bg-slate-800/80 text-slate-200 hover:border-slate-700"
+                        : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 hover:border-slate-300";
+                      let badgeStyle = isDark
+                        ? "bg-slate-800 text-slate-300 border-slate-700"
+                        : "bg-white text-slate-700 border-slate-200";
+
+                      if (heroSubmitted) {
+                        if (isCorrect) {
+                          btnStyle = isDark
+                            ? "border-emerald-500 bg-emerald-950/70 text-emerald-200 shadow-sm"
+                            : "border-emerald-500 bg-emerald-50 text-emerald-950 font-semibold shadow-xs";
+                          badgeStyle = isDark
+                            ? "bg-emerald-500 text-slate-950 font-bold"
+                            : "bg-emerald-600 text-white font-bold";
+                        } else if (isSelected) {
+                          btnStyle = isDark
+                            ? "border-red-500 bg-red-950/70 text-red-200"
+                            : "border-red-500 bg-red-50 text-red-950 font-semibold";
+                          badgeStyle = isDark
+                            ? "bg-red-500 text-white font-bold"
+                            : "bg-red-600 text-white font-bold";
+                        } else {
+                          btnStyle = isDark
+                            ? "border-slate-800/60 bg-slate-950/40 text-slate-500 opacity-60"
+                            : "border-slate-200 bg-slate-50/50 text-slate-400 opacity-60";
+                          badgeStyle = isDark
+                            ? "bg-slate-900 text-slate-600 border-slate-800"
+                            : "bg-slate-100 text-slate-400 border-slate-200";
+                        }
+                      } else if (isSelected) {
+                        btnStyle = isDark
+                          ? "border-teal-500 bg-teal-950/60 text-teal-200 ring-1 ring-teal-500"
+                          : "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-600 font-semibold";
+                        badgeStyle = isDark
+                          ? "bg-teal-500 text-slate-950 font-bold"
+                          : "bg-teal-700 text-white font-bold";
+                      }
+
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setHeroSelectedOption(opt.id);
+                            setHeroSubmitted(true);
+                          }}
+                          className={`w-full p-2.5 sm:p-3 rounded-lg border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-3 ${btnStyle}`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span className={`w-6 h-6 rounded-md border flex items-center justify-center text-xs shrink-0 transition-colors ${badgeStyle}`}>
+                              {opt.letter}
+                            </span>
+                            <span className="leading-snug">{opt.text}</span>
+                          </div>
+                          {heroSubmitted && isCorrect && (
+                            <CheckCircle2 className={`w-4 h-4 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                          )}
+                          {heroSubmitted && isSelected && !isCorrect && (
+                            <X className={`w-4 h-4 shrink-0 ${isDark ? 'text-red-400' : 'text-red-600'}`} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* AI Clinical Breakdown / Explanation Drawer */}
+                  {heroSubmitted && (
+                    <div className={`p-3.5 rounded-lg border text-xs space-y-2 ${
+                      isDark
+                        ? 'bg-slate-950 border-teal-800/60 text-slate-200'
+                        : 'bg-teal-50/80 border-teal-200 text-slate-900'
+                    }`}>
+                      <div className="flex items-center justify-between font-semibold">
+                        <span className={`flex items-center gap-1.5 ${isDark ? 'text-teal-300' : 'text-teal-800'}`}>
+                          <BrainCircuit className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                          AI Medical Tutor Rationale
+                        </span>
+                        <span className={`text-[11px] font-mono ${isDark ? 'text-teal-400' : 'text-teal-700'}`}>
+                          High Yield: 95%
+                        </span>
+                      </div>
+                      <p className={`leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
+                        {heroSelectedOption === 1 ? (
+                          <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                            Correct!{" "}
+                          </span>
+                        ) : (
+                          <span className={`font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                            Incorrect.{" "}
+                          </span>
+                        )}
+                        Leads II, III, and aVF monitor the inferior myocardial wall. The inferior wall is supplied by the Posterior Descending Artery (PDA), which arises from the <strong>Right Coronary Artery (RCA)</strong> in ~85-90% of right-dominant individuals.
+                      </p>
+                      <div className={`pt-1 flex items-center justify-between border-t text-[11px] ${
+                        isDark ? 'border-teal-900/60' : 'border-teal-200'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeroSelectedOption(null);
+                            setHeroSubmitted(false);
+                          }}
+                          className={`font-semibold underline ${
+                            isDark ? 'text-teal-400 hover:text-teal-300' : 'text-teal-700 hover:text-teal-900'
+                          }`}
+                        >
+                          Reset & Try Another
+                        </button>
+                        <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                          Cardiology Blueprint (15 Qs)
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {!heroSubmitted && (
+                    <div className={`pt-1 flex items-center justify-between text-[11px] ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}>
+                      <span className="flex items-center gap-1">
+                        <Sparkles className={`w-3 h-3 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
+                        Click an option above to test the live simulator
+                      </span>
+                      <span className="font-mono">Exam Mode</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Floating Micro-Badge Bottom Left */}
+                <div className={`absolute -bottom-3 -left-2 hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-lg backdrop-blur-md z-20 ${
+                  isDark
+                    ? 'bg-slate-900/95 border border-teal-500/30 text-teal-300'
+                    : 'bg-white border border-teal-200 text-teal-800'
+                }`}>
+                  <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                  <span>95.2% Peer Pass Rate</span>
                 </div>
               </div>
             </div>
+
+            {/* Social Proof & Target Exams Strip directly under hero */}
+            <div className={`mt-10 pt-6 border-t flex flex-col md:flex-row items-center justify-between gap-6 ${
+              isDark ? 'border-slate-800' : 'border-slate-200'
+            }`}>
+              <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
+                <span className={`text-xs font-bold uppercase tracking-wider shrink-0 mr-1 ${
+                  isDark ? 'text-slate-400' : 'text-slate-500'
+                }`}>
+                  Target Blueprints:
+                </span>
+                {['MECEE-PG', 'MECEE-UG', 'NMCLE', 'NLEN', 'Loksewa Health', 'IOE Entrance'].map((examName) => (
+                  <span 
+                    key={examName}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap border ${
+                      isDark
+                        ? 'bg-slate-900 border-slate-800 text-slate-300'
+                        : 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                    }`}
+                  >
+                    {examName}
+                  </span>
+                ))}
+              </div>
+
+              <div className={`flex items-center gap-6 text-xs sm:text-sm font-medium shrink-0 ${
+                isDark ? 'text-slate-300' : 'text-slate-600'
+              }`}>
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-bold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    25,000+
+                  </span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Verified MCQs</span>
+                </div>
+                <div className={`h-3 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-bold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    18,500+
+                  </span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Aspirants</span>
+                </div>
+                <div className={`h-3 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-bold tabular-nums ${isDark ? 'text-teal-400' : 'text-teal-700'}`}>
+                    95.2%
+                  </span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Pass Rate</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 3. MAIN TAB CONTENT */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        
+        {/* ======================= TAB: HOME / LANDING ======================= */}
+        {activeTab === 'home' && (
+          <div className="space-y-16 sm:space-y-24">
 
             {/* TARGET EXAMS GRID (PREVIEW) */}
             <div className="space-y-6">
