@@ -35,7 +35,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <button
               type="button"
               onClick={handleRetagDatabase}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all shadow-md shadow-emerald-600/10 hover:scale-[1.02] active:scale-[0.98] cursor-pointer flex items-center gap-2"
+              className="admin-button-success font-extrabold text-[11px] uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all shadow-md shadow-emerald-600/10 hover:scale-[1.02] active:scale-[0.98] cursor-pointer flex items-center gap-2"
             >
               <CheckCircle className="w-4 h-4 text-emerald-200" />
               <span>Retag All Questions</span>
@@ -81,7 +81,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             >
               <div>
                 <span className="font-bold text-xs text-white block">MCQ Papers Editor</span>
-                <span className="text-[9px] text-slate-500">Edit and build exams papers</span>
+                <span className="text-[9px] text-slate-400">Edit and build exams papers</span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 transition-colors" />
             </button>
@@ -93,7 +93,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             >
               <div>
                 <span className="font-bold text-xs text-white block">Subject Folders Pool</span>
-                <span className="text-[9px] text-slate-500">Manage separate questions</span>
+                <span className="text-[9px] text-slate-400">Manage separate questions</span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 transition-colors" />
             </button>
@@ -105,7 +105,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             >
               <div>
                 <span className="font-bold text-xs text-white block">Target Board Exams</span>
-                <span className="text-[9px] text-slate-500">Add or edit board catalogs</span>
+                <span className="text-[9px] text-slate-400">Add or edit board catalogs</span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 transition-colors" />
             </button>
@@ -117,7 +117,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             >
               <div>
                 <span className="font-bold text-xs text-white block">CMS Brand Configuration</span>
-                <span className="text-[9px] text-slate-500">Edit client side assets & text</span>
+                <span className="text-[9px] text-slate-400">Edit client side assets & text</span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 transition-colors" />
             </button>

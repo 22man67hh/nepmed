@@ -1,32 +1,46 @@
 import React, { useState } from "react";
 import { FileText, Clock, Tag, Edit, Trash2, Plus } from "lucide-react";
-import { QuestionSet } from "../../types";
+import type { Exam, QuestionSet } from "../../types";
 
 interface PapersTabProps {
   allSets: QuestionSet[];
   onSaveSets: (sets: QuestionSet[]) => void;
-  cmsTargetExams: any[];
-  cmsContent: any;
+  exams: Exam[];
   setMessage: (msg: string) => void;
   askConfirmation: (title: string, msg: string, onConfirm: () => void, onCancel?: () => void) => void;
   handleEditClick: (set: QuestionSet) => void;
 }
 
+function belongsToExam(set: QuestionSet, exam: Exam) {
+  if (set.exam_id != null) return String(set.exam_id) === String(exam.id);
+
+  const examType = set.examType?.trim().toLowerCase();
+  return Boolean(examType && [exam.id, exam.slug, exam.code, exam.name].some(
+    key => key != null && String(key).trim().toLowerCase() === examType
+  ));
+}
+
 export const PapersTab: React.FC<PapersTabProps> = ({
   allSets,
   onSaveSets,
-  cmsTargetExams,
+  exams,
   setMessage,
   askConfirmation,
   handleEditClick
 }) => {
-  const [selectedPaperExamFilter, setSelectedPaperExamFilter] = useState("all");
+  const [selectedExamId, setSelectedExamId] = useState("all");
+  const selectedExam = exams.find(exam => String(exam.id) === selectedExamId);
+  const groups = (selectedExam ? [selectedExam] : exams)
+    .map(exam => ({ exam, papers: allSets.filter(set => belongsToExam(set, exam)) }))
+    .filter(group => group.papers.length > 0);
+  const visiblePaperCount = groups.reduce((count, group) => count + group.papers.length, 0);
 
   const handleOpenCreateSet = () => {
+    const exam = exams[0];
     const emptySet: QuestionSet = {
       id: `set-${Date.now()}`,
       title: "",
-      examType: cmsTargetExams[0]?.id || "mec-ug",
+      examType: exam?.slug || exam?.code || String(exam?.id ?? "mec-ug"),
       type: "mock-test",
       durationMinutes: 180,
       price: 0,
@@ -61,23 +75,24 @@ export const PapersTab: React.FC<PapersTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 border border-slate-800 p-5 rounded-2xl shadow-lg">
         <div>
           <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
-            <FileText className="w-4 h-4 text-violet-400" /> Available Question Papers ({allSets.length})
+            <FileText className="w-4 h-4 text-violet-400" /> Available Question Papers ({visiblePaperCount})
           </h3>
           <p className="text-[10px] text-slate-400 mt-0.5">Filter, categorize and construct syllabus-aligned board exams.</p>
         </div>
         
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Exam:</span>
+            <label htmlFor="paper-exam-filter" className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Exam:</label>
             <select
-              value={selectedPaperExamFilter}
-              onChange={(e) => setSelectedPaperExamFilter(e.target.value)}
+              id="paper-exam-filter"
+              value={selectedExam ? String(selectedExam.id) : "all"}
+              onChange={(e) => setSelectedExamId(e.target.value)}
               className="bg-slate-955 border border-slate-800 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-violet-500 cursor-pointer font-sans"
             >
               <option value="all">🌐 All Target Exams</option>
-              {cmsTargetExams.map(exam => (
-                <option key={exam.id || exam.slug} value={exam.slug || exam.id}>
-                  🎯 {exam.name} ({String(exam.slug || exam.code || exam.id || "").toUpperCase()})
+              {exams.map(exam => (
+                <option key={exam.id} value={String(exam.id)}>
+                  🎯 {exam.name} ({String(exam.slug || exam.code || exam.id).toUpperCase()})
                 </option>
               ))}
             </select>
@@ -86,7 +101,7 @@ export const PapersTab: React.FC<PapersTabProps> = ({
           <button
             type="button"
             onClick={handleOpenCreateSet}
-            className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10"
+            className="admin-button-primary font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10"
           >
             <Plus className="w-4 h-4" />
             <span>Create New Set</span>
@@ -95,32 +110,16 @@ export const PapersTab: React.FC<PapersTabProps> = ({
       </div>
 
       {/* Grid of Sets */}
-      {allSets.length === 0 ? (
+      {groups.length === 0 ? (
         <div className="bg-slate-900 border border-slate-850 border-dashed p-12 rounded-2xl text-center space-y-2">
           <FileText className="w-8 h-8 text-slate-500 mx-auto" />
-          <p className="text-xs text-slate-400">No question sets published in the system.</p>
+          <p className="text-xs text-slate-400">
+            {selectedExam ? <>No papers available for <strong>{selectedExam.name}</strong> yet.</> : "No question papers available."}
+          </p>
         </div>
       ) : (
         <div className="space-y-6">
-          {cmsTargetExams
-            .filter(exam => selectedPaperExamFilter === "all" || exam.id === selectedPaperExamFilter)
-            .map(exam => {
-              const examSets = allSets.filter(s => {
-                const examSlug = exam.slug || exam.code || (exam.id ? String(exam.id) : "");
-                return s.examType?.toLowerCase() === examSlug?.toLowerCase()
-                  || s.examType?.toLowerCase() === exam.name?.toLowerCase();
-              });
-              
-              if (examSets.length === 0 && selectedPaperExamFilter !== "all") {
-                return (
-                  <div key={exam.id} className="bg-slate-900/40 border border-dashed border-slate-800 p-8 rounded-xl text-center">
-                    <p className="text-slate-400 text-xs font-semibold">No papers available for <strong>{exam.name}</strong> yet.</p>
-                    <p className="text-[10px] text-slate-650 mt-1">Click "Create New Set" above to start adding questions.</p>
-                  </div>
-                );
-              }
-              if (examSets.length === 0) return null;
-
+          {groups.map(({ exam, papers: examSets }) => {
               const mockSets = examSets.filter(s => s.type === "mock-test");
               const pastSets = examSets.filter(s => s.type === "past-year");
 

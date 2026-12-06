@@ -6,28 +6,27 @@ import { PremiumPackage, QuestionSet } from "../../types";
 const selectStyles = {
   control: (base: any, state: any) => ({
     ...base,
-    backgroundColor: '#020617',
-    borderColor: state.isFocused ? '#10b981' : '#1e293b',
-    color: 'white',
+    backgroundColor: 'var(--color-slate-950)',
+    borderColor: state.isFocused ? '#10b981' : 'var(--color-slate-800)',
     borderRadius: '0.75rem',
     padding: '2px',
     boxShadow: state.isFocused ? '0 0 0 1px #10b981' : 'none',
     '&:hover': {
-      borderColor: state.isFocused ? '#10b981' : '#475569'
+      borderColor: state.isFocused ? '#10b981' : 'var(--color-slate-700)'
     }
   }),
   menu: (base: any) => ({
     ...base,
-    backgroundColor: '#0f172a',
-    border: '1px solid #1e293b',
+    backgroundColor: 'var(--color-slate-900)',
+    border: '1px solid var(--color-slate-800)',
     borderRadius: '0.75rem',
     overflow: 'hidden',
     zIndex: 50
   }),
   option: (base: any, state: any) => ({
     ...base,
-    backgroundColor: state.isFocused ? '#1e293b' : 'transparent',
-    color: 'white',
+    backgroundColor: state.isFocused ? 'var(--color-slate-800)' : 'transparent',
+    color: 'var(--admin-foreground)',
     cursor: 'pointer',
     '&:active': {
       backgroundColor: '#10b981'
@@ -35,17 +34,17 @@ const selectStyles = {
   }),
   multiValue: (base: any) => ({
     ...base,
-    backgroundColor: '#1e293b',
+    backgroundColor: 'var(--color-slate-800)',
     borderRadius: '0.375rem',
   }),
   multiValueLabel: (base: any) => ({
     ...base,
-    color: '#f8fafc',
+    color: 'var(--admin-foreground)',
     fontSize: '0.75rem'
   }),
   multiValueRemove: (base: any) => ({
     ...base,
-    color: '#94a3b8',
+    color: 'var(--admin-muted)',
     cursor: 'pointer',
     ':hover': {
       backgroundColor: '#ef4444',
@@ -54,11 +53,11 @@ const selectStyles = {
   }),
   input: (base: any) => ({
     ...base,
-    color: 'white'
+    color: 'var(--admin-foreground)'
   }),
   placeholder: (base: any) => ({
     ...base,
-    color: '#64748b',
+    color: 'var(--admin-muted)',
     fontSize: '0.75rem'
   })
 };
@@ -484,7 +483,7 @@ export function PremiumPackagesTab({ setMessage, dbExams = [], allSets = [] }: P
 
           <button
             type="submit"
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-emerald-500/20 transition-all mt-4 active:scale-[0.98]"
+            className="w-full flex items-center justify-center gap-2 admin-button-success font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-emerald-500/20 transition-all mt-4 active:scale-[0.98]"
           >
             {isEditing ? <Save className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
             {isEditing ? "Save Changes" : "Create Package"}

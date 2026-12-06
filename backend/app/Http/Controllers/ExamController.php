@@ -28,17 +28,24 @@ class ExamController extends Controller
      */
     public function store(Request $request)
     {
-     $data=   $request->validate([
+        $data =   $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'status' => 'required|in:active,inactive',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
         ]);
         $data['slug'] = \Str::slug($data['name']);
+        if ($request->hasFile('image')) {
+            $image = $request->file('image');
+            $imageName = time() . '.' . $image->getClientOriginalExtension();
+            $image->move(public_path('images/exams'), $imageName);
+            $data['image'] = 'images/exams/' . $imageName;
+        }
         $exam = \App\Models\Exam::create($data);
         return response()->json([
             'message' => 'Exam created successfully',
             'exam' => $exam,
-                        'status'=>true
+            'status' => true
 
         ], 201);
     }
@@ -67,36 +74,46 @@ class ExamController extends Controller
     {
 
 
-$exam=Exam::findOrFail($id);
+        $exam = Exam::findOrFail($id);
 
-$data=    $request->validate([
+        $data =    $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'status' => 'required|in:active,inactive',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
         ]);
         $data['slug'] = \Str::slug($data['name']);
+        if ($request->hasFile('image')) {
+
+
+            if ($exam->image && file_exists(public_path($exam->image))) {
+                unlink(public_path($exam->image));
+            }
+
+            $image = $request->file('image');
+            $imageName = time() . '.' . $image->getClientOriginalExtension();
+            $image->move(public_path('images/exams'), $imageName);
+            $data['image'] = 'images/exams/' . $imageName;
+        }
         $exam->update($data);
 
         return response()->json([
             'message' => 'Exam updated successfully',
             'exam' => $exam,
-            'status'=>true
+            'status' => true
         ], 200);
-
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy( $id)
+    public function destroy($id)
     {
-    $exam=Exam::findOrFail($id);
-    $exam->delete();
-    return response()->json([
-        'message' => 'Exam deleted successfully',
-        'status'=>true
-    ], 200);
-
-
+        $exam = Exam::findOrFail($id);
+        $exam->delete();
+        return response()->json([
+            'message' => 'Exam deleted successfully',
+            'status' => true
+        ], 200);
     }
 }

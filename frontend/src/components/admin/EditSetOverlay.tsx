@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { 
   ChevronLeft, 
   Clock, 
@@ -8,6 +8,7 @@ import {
   UploadCloud, 
   CheckCircle, 
   Search, 
+  LocateFixed,
   Filter, 
   ArrowUp, 
   ArrowDown, 
@@ -26,9 +27,9 @@ interface EditSetOverlayProps {
   activeEditSet: QuestionSet;
   setActiveEditSet: (set: QuestionSet | null) => void;
   allSets: QuestionSet[];
-  onSaveSets: (sets: QuestionSet[]) => void;
+  onSaveSets: React.Dispatch<React.SetStateAction<QuestionSet[]>>;
   independentQuestions: Question[];
-  onSaveIndependentQuestions: (questions: Question[]) => void;
+  onSaveIndependentQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
   dbExams?: any[];
   dbSubjects?: any[];
   dbTopics?: any[];
@@ -39,9 +40,10 @@ interface EditSetOverlayProps {
 }
 
 // Global Helper to parse CSV
-function parseCSV(text: string): string[][] {
+function parseCSV(text: string): { rows: string[][]; headerHasId?: boolean } {
   const lines = text.split(/\r?\n/);
   const result: string[][] = [];
+  let headerHasId: boolean | undefined;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -64,23 +66,24 @@ function parseCSV(text: string): string[][] {
     }
     row.push(entry.trim());
 
-    // Skip header row if it contains keywords
+    // Recognize the optional ID column when the CSV includes headers.
     if (i === 0 && row.some(col => {
       const lower = col.toLowerCase();
       return lower.includes("question") || lower.includes("explanation") || lower.includes("option") || lower.includes("correct");
     })) {
+      headerHasId = /^(?:id|qid|question[ _-]?id)$/i.test(row[0]);
       continue;
     }
 
     result.push(row);
   }
-  return result;
+  return { rows: result, headerHasId };
 }
 
 const extractQuestionsFromCSV = (text: string): Question[] => {
-  const rows = parseCSV(text);
+  const { rows, headerHasId } = parseCSV(text);
   return rows.map((row, index) => {
-    const isTenColumn = row.length >= 9;
+    const isTenColumn = headerHasId ?? (row.length >= 9);
     
     const id = isTenColumn ? (row[0] || "").trim() : `q-csv-${Date.now()}-${index}`;
     const questionText = isTenColumn ? (row[1] || "") : (row[0] || `MCQ Question ${index + 1}`);
@@ -122,6 +125,47 @@ const extractQuestionsFromCSV = (text: string): Question[] => {
   });
 };
 
+const draftCsvPrefix = "csv-draft-";
+
+function isDatabaseId(id: string) {
+  return /^[1-9]\d*$/.test(id);
+}
+
+function toImportPayload(question: Question) {
+  return {
+    questionText: question.questionText,
+    explanation: question.explanation,
+    subjectName: question.subject || "General",
+    topicName: question.topic || "General",
+    options: question.options.map((option, index) => ({
+      optionText: option || `Option ${index + 1}`,
+      isCorrect: index === question.correctOptionIndex,
+      optionIndex: index
+    })),
+    sourceReference: ""
+  };
+}
+
+function fromDatabaseQuestion(question: any): Question {
+  const options = [...(question.options || [])].sort((a, b) => a.option_index - b.option_index);
+  const correctIndex = options.findIndex(option => option.is_correct === true || option.is_correct === 1 || option.is_correct === "1");
+  return {
+    id: String(question.id),
+    questionText: question.question_text || question.questionText || "",
+    options: options.map(option => option.option_text || ""),
+    correctOptionIndex: correctIndex >= 0 ? correctIndex : 0,
+    explanation: question.explanation || "",
+    subject: question.subject?.name || question.subject || "",
+    topic: question.topic?.name || question.topic || ""
+  };
+}
+
+function apiErrorMessage(data: any, fallback: string) {
+  const message = data?.message || fallback;
+  const details = Object.values(data?.errors || {}).flat().filter(detail => typeof detail === "string" && detail !== message);
+  return [message, ...details].join("\n");
+}
+
 export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   activeEditSet,
   setActiveEditSet,
@@ -143,6 +187,8 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [selectedTopic, setSelectedTopic] = useState("all");
+  const [poolLocation, setPoolLocation] = useState<{ question: Question } | null>(null);
+  const locatedCard = useRef<HTMLDivElement>(null);
 
   // Inline Question Creation / Editing Form States
   const [isEditingQuestion, setIsEditingQuestion] = useState<Question | null>(null);
@@ -159,6 +205,10 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
 
   // Track whether we're loading questions from DB for this set
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+  const [operation, setOperation] = useState<"saving" | "importing" | null>(null);
+  const stagedQuestionSequence = useRef(0);
+  const isNewSet = !isDatabaseId(activeEditSet.id);
+
 
   // Ensure examType is valid against dbExams to prevent publish errors
   React.useEffect(() => {
@@ -171,39 +221,31 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
     }
   }, [dbExams, activeEditSet.examType, activeEditSet.id]);
 
-  // Lazy-load questions from DB when editing an existing set that has no questions loaded
+  // Draft IDs are only used in the browser. Only saved papers have a questions endpoint.
   React.useEffect(() => {
-    const isExistingSet = activeEditSet.id && !activeEditSet.id.startsWith("new-");
-    const hasNoQuestions = activeEditSet.questions.length === 0;
-    
-    if (isExistingSet && hasNoQuestions) {
-      setIsLoadingQuestions(true);
-      fetch(`/api/question-sets/${activeEditSet.id}`)
-        .then(res => res.json())
-        .then(data => {
-          const set = data.set || data.questionSet || data;
-          if (set && set.questions && Array.isArray(set.questions)) {
-            const mapped: Question[] = set.questions.map((q: any) => {
-              const opts = (q.options || []).sort((a: any, b: any) => a.option_index - b.option_index);
-              const correctIdx = opts.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
-              return {
-                id: String(q.id),
-                questionText: q.question_text || q.questionText || "",
-                options: opts.map((o: any) => o.option_text || ""),
-                correctOptionIndex: correctIdx >= 0 ? correctIdx : 0,
-                explanation: q.explanation || "",
-                subject: q.subject?.name || q.subject || "",
-                topic: q.topic?.name || q.topic || ""
-              };
-            });
-            setActiveEditSet({ ...activeEditSet, questions: mapped });
-          }
-        })
-        .catch(err => console.error("Failed to load questions for set:", err))
-        .finally(() => setIsLoadingQuestions(false));
-    }
-  }, [activeEditSet.id]);
+    if (isNewSet || activeEditSet.questions.length > 0) return;
 
+    const controller = new AbortController();
+    setIsLoadingQuestions(true);
+    fetch(`/api/question-sets/${activeEditSet.id}`, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    })
+      .then(async response => {
+        if (!response.ok) throw new Error("Could not load questions for this set.");
+        const data = await response.json();
+        if (Array.isArray(data.set?.questions) && !controller.signal.aborted) {
+          setActiveEditSet({ ...activeEditSet, questions: data.set.questions.map(fromDatabaseQuestion) });
+        }
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) console.error(error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingQuestions(false);
+      });
+    return () => controller.abort();
+  }, [activeEditSet.id]);
 
   // Calculate dynamic topics from the database based on the selected subject
   const availableTopics = useMemo(() => {
@@ -219,16 +261,45 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
     return Array.from(new Set(filtered.map(t => t.name)));
   }, [dbTopics, dbSubjects, selectedSubject]);
 
-  // Filtered pool list (excluding questions already in the set, to make picking cleaner)
+  // Keep the located question visible alongside the current search results.
   const filteredPool = useMemo(() => {
-    return independentQuestions.filter(q => {
+    const matches = independentQuestions.filter(q => {
       const matchesSearch = q.questionText.toLowerCase().includes(searchQuery.toLowerCase()) || 
                             q.id.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesSubject = selectedSubject === "all" || q.subject === selectedSubject;
       const matchesTopic = selectedTopic === "all" || q.topic === selectedTopic;
       return matchesSearch && matchesSubject && matchesTopic;
     });
-  }, [independentQuestions, searchQuery, selectedSubject, selectedTopic]);
+    const located = poolLocation?.question;
+    if (located && !matches.some(question => question.id === located.id)) {
+      return [independentQuestions.find(question => question.id === located.id) ?? located, ...matches];
+    }
+    return matches;
+  }, [independentQuestions, searchQuery, selectedSubject, selectedTopic, poolLocation]);
+
+  React.useEffect(() => {
+    if (!poolLocation || !locatedCard.current) return;
+
+    const card = locatedCard.current;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+    });
+  }, [poolLocation]);
+
+  const locateInPool = (question: Question) => {
+    if (question.id.startsWith(draftCsvPrefix)) {
+      triggerNotification("Publish the set to find this CSV question in the Global Question Pool.");
+      return;
+    }
+    if (!isDatabaseId(question.id) && !independentQuestions.some(item => item.id === question.id)) {
+      triggerNotification("No matching question found in the Global Question Pool.");
+      return;
+    }
+    setPoolLocation({ question });
+  };
 
   // Metadata Updates
   const handleUpdateEditSetField = (field: keyof QuestionSet, value: any) => {
@@ -291,162 +362,98 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   };
 
   // File Uploads: Import CSV to pool
-  const handleCSVImportToPool = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleCSVImportToPool = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    if (!file || operation) return;
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const text = evt.target?.result as string;
-      if (!text) return;
-      try {
-        const parsed = extractQuestionsFromCSV(text);
-        if (parsed.length === 0) {
-          alert("Parsed 0 questions. Please check the CSV format.");
-          return;
-        }
-
-        setMessage(`⏳ Importing ${parsed.length} questions to database...`);
-        let importedCount = 0;
-        const newQs: Question[] = [];
-
-        // Simple loop to post each question to DB
-        for (const q of parsed) {
-          const payload = {
-            questionText: q.questionText,
-            explanation: q.explanation,
-            subjectName: q.subject || "General",
-            topicName: q.topic || "General",
-            options: q.options.map((opt, idx) => ({
-              optionText: opt || `Option ${idx + 1}`,
-              isCorrect: idx === q.correctOptionIndex,
-              optionIndex: idx
-            })),
-            sourceReference: ""
-          };
-
-          const res = await fetch("/api/question-import", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          const data = await res.json();
-          if (res.ok && data.status) {
-            importedCount++;
-            const dbQ = data.question;
-            const correctIndex = dbQ.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
-            newQs.push({
-              id: String(dbQ.id),
-              questionText: dbQ.question_text,
-              options: dbQ.options.sort((a: any, b: any) => a.option_index - b.option_index).map((o: any) => o.option_text),
-              correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
-              explanation: dbQ.explanation || "",
-              subject: dbQ.subject?.name || "",
-              topic: dbQ.topic?.name || ""
-            });
-          } else {
-            throw new Error(data.message || "Backend API rejected the import.");
-          }
-        }
-
-        onSaveIndependentQuestions([...independentQuestions, ...newQs]);
-        setMessage("");
-        triggerNotification(`✅ Successfully imported ${importedCount} out of ${parsed.length} questions to the global pool!`);
-      } catch (err: any) {
-        setMessage("");
-        alert(`Failed to import questions: ${err.message || "Error parsing CSV file or saving to database."}`);
+    setOperation("importing");
+    setMessage("");
+    const imported: Question[] = [];
+    try {
+      const parsed = extractQuestionsFromCSV(await file.text());
+      if (parsed.length === 0) {
+        alert("Parsed 0 questions. Please check the CSV format.");
+        return;
       }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
+
+      setMessage(`Importing ${parsed.length} questions to the database…`);
+      for (const question of parsed) {
+        const res = await fetch("/api/question-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(toImportPayload(question))
+        });
+        const data = await res.json();
+        if (!res.ok || !data.status) throw new Error(apiErrorMessage(data, "Could not import this question."));
+        imported.push(fromDatabaseQuestion(data.question));
+      }
+
+      triggerNotification(`Imported ${imported.length} questions to the global pool.`);
+    } catch (error) {
+      setMessage("");
+      alert(error instanceof Error ? error.message : "Could not import questions.");
+    } finally {
+      addImportedToPool(imported);
+      setOperation(null);
+    }
   };
 
-  // File Uploads: Import CSV directly to set (both to pool and set)
-  const handleCSVImportToSet = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const addImportedToPool = (questions: Question[]) => {
+    if (questions.length === 0) return;
+    onSaveIndependentQuestions(current => {
+      const existingIds = new Set(current.map(question => question.id));
+      return [...current, ...questions.filter(question => !existingIds.has(question.id))];
+    });
+  };
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      const text = evt.target?.result as string;
-      if (!text) return;
-      try {
-        const parsed = extractQuestionsFromCSV(text);
-        if (parsed.length === 0) {
-          alert("Parsed 0 questions. Please check the CSV format.");
-          return;
-        }
+  const handleCSVImportToSet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    if (!file || operation || isLoadingQuestions) return;
 
-        // Map parsed frontend format to Laravel API expected format
-        const payload = {
-          questions: parsed.map(q => ({
-            questionText: q.questionText,
-            explanation: q.explanation,
-            subjectName: q.subject || "General",
-            topicName: q.topic || "General",
-            options: q.options.map((opt, idx) => ({
-              optionText: opt || `Option ${idx + 1}`,
-              isCorrect: idx === q.correctOptionIndex,
-              optionIndex: idx
-            })),
-            sourceReference: ""
-          }))
-        };
-
-        setMessage("⏳ Importing questions and syncing with the database...");
-
-        const response = await fetch(`/api/question-sets/${activeEditSet.id}/import`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-
-        const responseData = await response.json();
-
-        if (response.ok && responseData.status) {
-          const importedQuestions = responseData.questions.map((dbQ: any) => {
-            const correctIndex = dbQ.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
-            return {
-              id: String(dbQ.id),
-              questionText: dbQ.question_text,
-              options: dbQ.options.sort((a: any, b: any) => a.option_index - b.option_index).map((o: any) => o.option_text),
-              correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
-              explanation: dbQ.explanation,
-              subject: dbQ.subject ? dbQ.subject.name : "",
-              topic: dbQ.topic ? dbQ.topic.name : ""
-            };
-          });
-
-          // 1. Add to pool if not exists
-          const existingIds = new Set(independentQuestions.map(q => q.id));
-          const uniqueNewQuestions = importedQuestions.filter((q: any) => !existingIds.has(q.id));
-          onSaveIndependentQuestions([...independentQuestions, ...uniqueNewQuestions]);
-
-          // 2. Add all to the current set
-          const currentSetIds = new Set(activeEditSet.questions.map(q => q.id));
-          const toAddToSet = importedQuestions.filter((q: any) => !currentSetIds.has(q.id));
-
-          setActiveEditSet({
-            ...activeEditSet,
-            questions: [...activeEditSet.questions, ...toAddToSet]
-          });
-
-          setMessage("");
-          triggerNotification(`🎉 Successfully imported ${importedQuestions.length} questions to the database!`);
-        } else {
-          setMessage("");
-          const errorMsg = responseData.message || "Failed to import questions.";
-          const details = responseData.errors ? "\n\nDetails:\n" + responseData.errors.join("\n") : "";
-          alert(`${errorMsg}${details}`);
-        }
-      } catch (err) {
-        setMessage("");
-        alert("Error parsing CSV or connecting to the backend.");
-        console.error("CSV Import Error:", err);
+    setOperation("importing");
+    setMessage("");
+    try {
+      const parsed = extractQuestionsFromCSV(await file.text());
+      if (parsed.length === 0) {
+        alert("Parsed 0 questions. Please check the CSV format.");
+        return;
       }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
+
+      if (isNewSet) {
+        const staged = parsed.map(question => ({
+          ...question,
+          id: `${draftCsvPrefix}${++stagedQuestionSequence.current}`
+        }));
+        setActiveEditSet({ ...activeEditSet, questions: [...activeEditSet.questions, ...staged] });
+        triggerNotification(`Added ${staged.length} CSV questions to the draft. Save & Publish Set to import them.`);
+        return;
+      }
+
+      setMessage("Importing questions to the saved set…");
+      const response = await fetch(`/api/question-sets/${activeEditSet.id}/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ questions: parsed.map(toImportPayload) })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.status) throw new Error(apiErrorMessage(data, "Failed to import questions."));
+      const imported: Question[] = data.questions.map(fromDatabaseQuestion);
+      addImportedToPool(imported);
+      setActiveEditSet({ ...activeEditSet, questions: [...activeEditSet.questions, ...imported] });
+
+      // Keep loaded sets current. Sets with no cached questions fetch the full list when reopened.
+      onSaveSets(current => current.map(set => set.id === activeEditSet.id && set.questions.length > 0
+        ? { ...set, questions: [...set.questions, ...imported] }
+        : set));
+      triggerNotification(`Imported ${imported.length} questions to the set.`);
+    } catch (error) {
+      setMessage("");
+      alert(error instanceof Error ? error.message : "Could not import questions from the CSV.");
+    } finally {
+      setOperation(null);
+    }
   };
 
   // Inline forms: Handle Save/Create Question in Pool
@@ -576,28 +583,34 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
     });
   };
 
-  // Save the complete set metadata to database
   const handleSaveActiveEditSet = async () => {
+    if (operation || isLoadingQuestions) return;
     if (!activeEditSet.title.trim()) {
       alert("Please provide a set title.");
       return;
     }
 
-    // Resolve exam_id from dbExams using examType slug
-    const linkedExam = dbExams?.find(
-      (e: any) => (e.slug || e.code || String(e.id)) === activeEditSet.examType
+    const linkedExam = dbExams.find(
+      exam => (exam.slug || exam.code || String(exam.id)) === activeEditSet.examType
     );
-    const examId = linkedExam?.id;
-
-    if (!examId) {
+    if (!linkedExam) {
       alert(`Could not resolve exam for type "${activeEditSet.examType}". Please ensure exams are configured in the Exams tab.`);
       return;
     }
 
-    const isNewSet = !allSets.some(s => s.id === activeEditSet.id) || activeEditSet.id.startsWith("new-");
+    const csvQuestions: ReturnType<typeof toImportPayload>[] = [];
+    const questionIds: (string | null)[] = [];
+    for (const question of activeEditSet.questions) {
+      if (isDatabaseId(question.id)) {
+        questionIds.push(question.id);
+      } else if (isNewSet && question.id.startsWith(draftCsvPrefix)) {
+        csvQuestions.push(toImportPayload(question));
+        questionIds.push(null);
+      }
+    }
 
     const payload = {
-      exam_id: examId,
+      exam_id: linkedExam.id,
       title: activeEditSet.title,
       type: activeEditSet.type || "mock-test",
       is_free: activeEditSet.isFree ? 1 : 0,
@@ -607,64 +620,46 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
       correct_marks: activeEditSet.correctMarks ?? 1,
       incorrect_marks: activeEditSet.incorrectMarks ?? 0,
       province: activeEditSet.province || "all",
-      question_ids: activeEditSet.questions.map(q => {
-        // If the ID is a string like "123", convert to integer. 
-        // We only want to send actual DB integer IDs, not frontend-generated 'q-pool-xxx'
-        const intId = parseInt(q.id);
-        return isNaN(intId) ? null : intId;
-      }).filter(id => id !== null)
+      question_ids: questionIds,
+      ...(csvQuestions.length > 0 && { questions: csvQuestions })
     };
 
+    setOperation("saving");
+    setMessage("Saving question set to the database…");
     try {
-      setMessage("⏳ Saving question set to database...");
-
-      let res: Response;
-      if (isNewSet) {
-        res = await fetch("/api/question-sets", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      } else {
-        res = await fetch(`/api/question-sets/${activeEditSet.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
+      const response = await fetch(isNewSet ? "/api/question-sets" : `/api/question-sets/${activeEditSet.id}`, {
+        method: isNewSet ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.status || !data.set?.id) {
+        throw new Error(apiErrorMessage(data, "Failed to save question set."));
       }
 
-      const data = await res.json();
-
-      if (res.ok && data.status) {
-        const savedSet = data.set || data.questionSet || data.data;
-        const savedId = savedSet ? String(savedSet.id) : activeEditSet.id;
-
-        // Update in-memory state
-        const savedSetObj: QuestionSet = {
-          ...activeEditSet,
-          id: savedId
-        };
-
-        const updatedSets = isNewSet
-          ? [...allSets, savedSetObj]
-          : allSets.map(s => s.id === activeEditSet.id ? savedSetObj : s);
-
-        onSaveSets(updatedSets);
-        setActiveEditSet(null);
-        setMessage(`✅ Question set "${activeEditSet.title}" saved successfully!`);
-        triggerNotification("Question set saved to database!");
-      } else {
-        const errMsg = data.message || "Failed to save question set.";
-        alert(errMsg);
-        setMessage("");
+      const savedSet: QuestionSet = {
+        ...activeEditSet,
+        id: String(data.set.id),
+        exam_id: data.set.exam_id,
+        questions: isNewSet ? data.set.questions.map(fromDatabaseQuestion) : activeEditSet.questions
+      };
+      if (csvQuestions.length > 0) {
+        const importedIds = new Set(data.imported_question_ids.map(String));
+        addImportedToPool(savedSet.questions.filter(question => importedIds.has(question.id)));
       }
-    } catch (err) {
-      console.error(err);
-      alert("Error connecting to backend. Please try again.");
+
+      onSaveSets(current => isNewSet
+        ? [...current, savedSet]
+        : current.map(set => set.id === savedSet.id ? savedSet : set));
+      setActiveEditSet(null);
+      triggerNotification("Question set saved to database!");
+    } catch (error) {
       setMessage("");
+      alert(error instanceof Error ? error.message : "Could not save the question set.");
+    } finally {
+      setOperation(null);
     }
   };
-
 
   // Count how many sets use a specific question
   const countQuestionSetsUsage = (qId: string) => {
@@ -672,7 +667,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   };
 
   return (
-    <div className="space-y-6 w-full text-slate-100 font-sans flex flex-col h-auto lg:h-[calc(100vh-140px)] pb-8 lg:pb-0">
+    <fieldset disabled={operation !== null} className="min-w-0 space-y-6 w-full text-slate-100 font-sans flex flex-col h-auto lg:h-[calc(100vh-140px)] pb-8 lg:pb-0">
       
       {/* Editor Title Banner */}
       <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-lg shrink-0">
@@ -703,10 +698,11 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
           </button>
           <button
             onClick={handleSaveActiveEditSet}
-            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-5 py-2 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/10 flex items-center gap-1.5"
+            disabled={isLoadingQuestions}
+            className="admin-button-success font-black text-xs px-5 py-2 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/10 flex items-center gap-1.5"
           >
             <CheckCircle className="w-4 h-4" />
-            Save & Publish Set
+            {operation === "saving" ? "Saving…" : "Save & Publish Set"}
           </button>
         </div>
       </div>
@@ -866,7 +862,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
               <button
                 type="button"
                 onClick={handleOpenCreateQuestion}
-                className="bg-violet-600 hover:bg-violet-500 text-white font-bold text-[10px] px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-all shrink-0 cursor-pointer"
+                className="admin-button-primary font-bold text-[10px] px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-all shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create Question</span>
@@ -882,7 +878,10 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                 type="text"
                 placeholder="Search..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setPoolLocation(null);
+                  setSearchQuery(e.target.value);
+                }}
                 className="w-full bg-slate-955 border border-slate-800 rounded-lg pl-7 pr-2 py-1.5 text-xs text-white placeholder-slate-650 focus:outline-none focus:border-violet-500"
               />
             </div>
@@ -891,6 +890,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
               <select
                 value={selectedSubject}
                 onChange={(e) => {
+                  setPoolLocation(null);
                   setSelectedSubject(e.target.value);
                   setSelectedTopic("all");
                 }}
@@ -910,7 +910,10 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
             <div>
               <select
                 value={selectedTopic}
-                onChange={(e) => setSelectedTopic(e.target.value)}
+                onChange={(e) => {
+                  setPoolLocation(null);
+                  setSelectedTopic(e.target.value);
+                }}
                 className="w-full bg-slate-955 border border-slate-800 rounded-lg py-1.5 px-2 text-xs text-slate-300 focus:outline-none cursor-pointer font-sans"
               >
                 <option value="all">🏷️ All Topics</option>
@@ -930,13 +933,18 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
             ) : (
               filteredPool.map(q => {
                 const alreadyInSet = activeEditSet.questions.some(item => item.id === q.id);
+                const isLocated = poolLocation?.question.id === q.id;
                 const usageCount = countQuestionSetsUsage(q.id);
 
                 return (
                   <div 
-                    key={q.id} 
+                    key={q.id}
+                    ref={isLocated ? locatedCard : undefined}
+                    tabIndex={isLocated ? -1 : undefined}
                     className={`p-3.5 rounded-xl border transition-all text-xs flex flex-col justify-between gap-3 ${
-                      alreadyInSet 
+                      isLocated
+                        ? "bg-violet-500/10 border-violet-500 ring-2 ring-inset ring-violet-500"
+                        : alreadyInSet
                         ? "bg-slate-950/20 border-slate-800/80 opacity-60" 
                         : "bg-slate-955 border-slate-850/60 hover:border-slate-800"
                     }`}
@@ -945,6 +953,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                       <div className="flex items-center justify-between gap-2 border-b border-slate-800/50 pb-1.5 mb-2">
                         <span className="font-bold text-violet-400 font-mono tracking-wide">{q.id}</span>
                         <div className="flex items-center gap-1.5">
+                          {isLocated && <span className="text-[9px] font-semibold text-violet-400">Located question</span>}
                           <span className="text-[9px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-medium">
                             {q.subject} &gt; {q.topic || "General"}
                           </span>
@@ -981,7 +990,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveQuestionFromSet(q.id)}
-                          className="bg-red-650 hover:bg-red-600 text-white px-3 py-1 rounded font-bold text-[10px] cursor-pointer transition-colors"
+                          className="admin-button-danger px-3 py-1 rounded font-bold text-[10px] cursor-pointer transition-colors"
                         >
                           Remove from Set
                         </button>
@@ -989,7 +998,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                         <button
                           type="button"
                           onClick={() => handleAddQuestionToSet(q)}
-                          className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1 rounded font-bold text-[10px] cursor-pointer transition-colors shadow"
+                          className="admin-button-success px-3 py-1 rounded font-bold text-[10px] cursor-pointer transition-colors shadow"
                         >
                           Add to Set →
                         </button>
@@ -1008,6 +1017,9 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
             <div>
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">📋 Questions in this Set</h3>
               <p className="text-[10px] text-slate-400 mt-0.5">Active Sequence: <strong className="text-white text-xs">{activeEditSet.questions.length}</strong> Questions</p>
+              {isNewSet && activeEditSet.questions.some(question => question.id.startsWith(draftCsvPrefix)) && (
+                <p className="text-xs text-slate-400 mt-1">CSV questions will be imported when you publish this set.</p>
+              )}
             </div>
             
             <div className="flex gap-2">
@@ -1015,13 +1027,14 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                 type="file"
                 accept=".csv,.txt"
                 id="set-csv-uploader"
+                disabled={isLoadingQuestions}
                 onChange={handleCSVImportToSet}
                 className="hidden"
               />
               <label
                 htmlFor="set-csv-uploader"
                 className="bg-emerald-600/10 hover:bg-emerald-600/25 border border-emerald-500/20 text-emerald-400 font-bold text-[10px] px-2.5 py-1.5 rounded-lg cursor-pointer transition-all flex items-center gap-1 shrink-0"
-                title="Bulk upload questions and link them directly to this set"
+                title={isNewSet ? "Add CSV questions to the draft before publishing" : "Import and link questions to this set"}
               >
                 <UploadCloud className="w-3.5 h-3.5" />
                 <span>Import CSV to Set</span>
@@ -1031,7 +1044,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                 <button
                   type="button"
                   onClick={handleClearAllSetQuestions}
-                  className="bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/25 font-bold text-[10px] px-2.5 py-1.5 rounded-lg cursor-pointer transition-all shrink-0"
+                  className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/25 font-bold text-[10px] px-2.5 py-1.5 rounded-lg cursor-pointer transition-all shrink-0"
                 >
                   Clear All
                 </button>
@@ -1060,20 +1073,29 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                     key={q.id} 
                     className="p-3 bg-slate-955 border border-slate-850 rounded-xl flex items-center justify-between gap-3 text-xs"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => locateInPool(q)}
+                      title="Show in Global Question Pool"
+                      className="group flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg cursor-pointer"
+                    >
+                      <span className="sr-only">Show in Global Question Pool:</span>
                       {/* Sort Order Index */}
                       <span className="w-5 h-5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center font-bold text-[10px] text-violet-400 font-mono shrink-0">
                         {index + 1}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-white truncate leading-tight font-sans">{q.questionText}</p>
-                        <div className="flex items-center gap-1.5 mt-1 text-[9px] text-slate-500 font-mono">
-                          <span className="font-bold uppercase text-slate-400">{q.id}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold text-white truncate leading-tight font-sans group-hover:underline">{q.questionText}</span>
+                        <span className="flex items-center gap-1.5 mt-1 text-[9px] text-slate-500 font-mono">
+                          <span className="font-bold uppercase text-slate-400">
+                            {q.id.startsWith(draftCsvPrefix) ? "CSV draft" : q.id}
+                          </span>
                           <span>•</span>
                           <span className="uppercase text-violet-400">{q.subject}</span>
-                        </div>
-                      </div>
-                    </div>
+                        </span>
+                      </span>
+                      <LocateFixed aria-hidden="true" className="ml-auto size-4 shrink-0 text-violet-400" />
+                    </button>
 
                     {/* Sorting & actions column */}
                     <div className="flex items-center gap-1 shrink-0">
@@ -1254,7 +1276,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
               </button>
               <button
                 type="submit"
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-5 py-2 rounded-xl transition-colors cursor-pointer shadow-lg shadow-emerald-600/10"
+                className="admin-button-success font-bold px-5 py-2 rounded-xl transition-colors cursor-pointer shadow-lg shadow-emerald-600/10"
               >
                 {isEditingQuestion ? "Apply Globally" : "Add to Pool & Set"}
               </button>
@@ -1262,6 +1284,6 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
           </form>
         </div>
       )}
-    </div>
+    </fieldset>
   );
 };

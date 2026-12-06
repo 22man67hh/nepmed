@@ -5,6 +5,14 @@
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Space Grotesk", sans-serif;
 
+  --color-slate-350: #a8b5c7;
+  --color-slate-650: #3b4a60;
+  --color-slate-750: #293548;
+  --color-slate-755: #253144;
+  --color-slate-850: #172033;
+  --color-slate-855: #151e30;
+  --color-slate-955: #090d16;
+
   /* Brand Scale: Deep Medical Teal / Emerald (#0F766E anchor) */
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
@@ -67,6 +75,62 @@
   --radius-full: 9999px;
 }
 
+@theme inline {
+  --color-portal-canvas: var(--portal-canvas);
+  --color-portal-surface: var(--portal-surface);
+  --color-portal-inset: var(--portal-inset);
+  --color-portal-hover: var(--portal-hover);
+  --color-portal-border: var(--portal-border);
+  --color-portal-control: var(--portal-control);
+  --color-portal-text: var(--portal-text);
+  --color-portal-secondary: var(--portal-secondary);
+  --color-portal-muted: var(--portal-muted);
+  --color-portal-brand: var(--portal-brand);
+  --color-portal-accent: var(--portal-accent);
+  --color-portal-danger: var(--portal-danger);
+  --color-portal-scrim: rgb(2 6 23 / 60%);
+}
+
+.student-portal {
+  color-scheme: dark;
+  --portal-canvas: #090d16;
+  --portal-surface: #0f172a;
+  --portal-inset: #152032;
+  --portal-hover: #1e293b;
+  --portal-border: #293548;
+  --portal-control: #64748b;
+  --portal-text: #f8fafc;
+  --portal-secondary: #cbd5e1;
+  --portal-muted: #a3b2c6;
+  --portal-brand: var(--color-brand-300);
+  --portal-accent: var(--color-accent-300);
+  --portal-danger: #fda4af;
+}
+
+.light .student-portal {
+  color-scheme: light;
+  --portal-canvas: #f6f8fb;
+  --portal-surface: #ffffff;
+  --portal-inset: #f1f5f9;
+  --portal-hover: #e8eef5;
+  --portal-border: #d9e2ed;
+  --portal-control: #7b8ba0;
+  --portal-text: #0f172a;
+  --portal-secondary: #334155;
+  --portal-muted: #475569;
+  --portal-brand: var(--color-brand-800);
+  --portal-accent: var(--color-accent-800);
+  --portal-danger: var(--color-danger-700);
+}
+
+@utility portal-primary-button {
+  @apply bg-brand-700 text-white enabled:hover:bg-brand-800 enabled:active:bg-brand-900;
+}
+
+@utility portal-page {
+  @apply w-full min-w-0 p-4 lg:px-5 lg:py-6;
+}
+
 /* Base styling & typography */
 html {
   font-family: var(--font-sans);
@@ -85,6 +149,10 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-brand-500);
   outline-offset: 2px;
+}
+
+.student-portal :focus-visible {
+  outline: 2px solid var(--portal-brand);
 }
 
 /* Tabular figures for data tables, timers, countdowns, scores */
@@ -138,71 +206,164 @@ input[type="range"] {
   background: #94a3b8;
 }
 
-/* Light Theme Surface Ramps (replaces repetitive !important overrides) */
-.light .bg-slate-950 {
+/* Legacy light-theme overrides for screens using dark utility classes. */
+.light .bg-slate-950:not(:where(.public-landing *)) {
   background-color: #f8fafc;
 }
 
-.light .bg-slate-900 {
+.light .bg-slate-900:not(:where(.public-landing *)) {
   background-color: #ffffff;
 }
 
-.light .bg-slate-850,
-.light .bg-slate-900\/60,
-.light .bg-slate-900\/40 {
+.light .bg-slate-850:not(:where(.public-landing *)),
+.light .bg-slate-900\/60:not(:where(.public-landing *)),
+.light .bg-slate-900\/40:not(:where(.public-landing *)) {
   background-color: #ffffff;
 }
 
-.light .bg-slate-800 {
+.light .bg-slate-800:not(:where(.public-landing *)) {
   background-color: #f1f5f9;
 }
 
-.light .bg-slate-800\/80,
-.light .bg-slate-950\/50,
-.light .bg-slate-950\/60 {
+.light .bg-slate-800\/80:not(:where(.public-landing *)),
+.light .bg-slate-950\/50:not(:where(.public-landing *)),
+.light .bg-slate-950\/60:not(:where(.public-landing *)) {
   background-color: #e2e8f0;
 }
 
-.light .border-slate-850,
-.light .border-slate-800,
-.light .border-slate-700 {
+.light .border-slate-850:not(:where(.public-landing *)),
+.light .border-slate-800:not(:where(.public-landing *)),
+.light .border-slate-700:not(:where(.public-landing *)) {
   border-color: #e2e8f0;
 }
 
-.light .border-slate-900 {
+.light .border-slate-900:not(:where(.public-landing *)) {
   border-color: #f1f5f9;
 }
 
-.light .text-slate-100,
-.light .text-white {
+.light .text-slate-100:not(:where(.public-landing *)),
+.light .text-white:not(:where(.public-landing *)) {
   color: #0f172a;
 }
 
-.light .text-slate-200 {
+.light .text-slate-200:not(:where(.public-landing *)) {
   color: #1e293b;
 }
 
-.light .text-slate-300 {
+.light .text-slate-300:not(:where(.public-landing *)) {
   color: #334155;
 }
 
-.light .text-slate-400 {
+.light .text-slate-400:not(:where(.public-landing *)) {
   color: #64748b;
 }
 
-.light .text-slate-500 {
+.light .text-slate-500:not(:where(.public-landing *)) {
   color: #94a3b8;
 }
 
-.light .hover\:bg-slate-800:hover,
-.light .hover\:bg-slate-700:hover {
+.light .hover\:bg-slate-800:not(:where(.public-landing *)):hover,
+.light .hover\:bg-slate-700:not(:where(.public-landing *)):hover {
   background-color: #f1f5f9;
 }
 
-.light .hover\:text-white:hover {
+.light .hover\:text-white:not(:where(.public-landing *)):hover {
   color: #030712;
 }
 
-.light .shadow-xl {
+.light .shadow-xl:not(:where(.public-landing *)) {
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+}
+
+/* Filled actions keep their foreground when the surrounding theme changes. */
+@utility admin-button-primary {
+  @apply bg-violet-600 text-white enabled:hover:bg-violet-700 enabled:active:bg-violet-800;
+}
+
+@utility admin-button-success {
+  @apply bg-emerald-700 text-white enabled:hover:bg-emerald-800 enabled:active:bg-emerald-900;
+}
+
+@utility admin-button-danger {
+  @apply bg-red-700 text-white enabled:hover:bg-red-800 enabled:active:bg-red-900;
+}
+
+@utility admin-button-warning {
+  @apply bg-amber-800 text-white enabled:hover:bg-amber-900 enabled:active:bg-amber-950;
+}
+
+.admin-panel {
+  color-scheme: dark;
+  --admin-foreground: #f8fafc;
+  --admin-muted: #94a3b8;
+}
+
+/* Reuse the slate ramp for admin gradients, translucent surfaces and controls. */
+.light .admin-panel {
+  color-scheme: light;
+  --admin-foreground: #0f172a;
+  --admin-muted: #475569;
+  --color-slate-350: #475569;
+  --color-slate-650: #64748b;
+  --color-slate-700: #cbd5e1;
+  --color-slate-750: #e2e8f0;
+  --color-slate-755: #e2e8f0;
+  --color-slate-800: #e2e8f0;
+  --color-slate-850: #f1f5f9;
+  --color-slate-855: #f1f5f9;
+  --color-slate-900: #fff;
+  --color-slate-950: #f8fafc;
+  --color-slate-955: #f1f5f9;
+}
+
+.light .admin-panel :is(.text-slate-400, .text-slate-500) {
+  color: var(--admin-muted);
+}
+
+.light .admin-panel :is(.placeholder-slate-700, .placeholder\:text-slate-700)::placeholder {
+  color: #64748b;
+}
+
+.light .admin-panel .fixed.inset-0.backdrop-blur-sm {
+  background-color: rgb(15 23 42 / 55%);
+}
+
+.light .admin-panel :is(.text-violet-300, .text-violet-400) {
+  color: #6d28d9;
+}
+
+.light .admin-panel :is(.text-emerald-300, .text-emerald-400) {
+  color: #065f46;
+}
+
+.light .admin-panel :is(.text-amber-300, .text-amber-400) {
+  color: #92400e;
+}
+
+.light .admin-panel :is(.text-red-300, .text-red-400, .text-rose-300, .text-rose-400) {
+  color: #b91c1c;
+}
+
+.public-landing {
+  overflow-wrap: anywhere;
+}
+
+.public-landing :is(.landing-link, .landing-emerald) {
+  color: var(--color-emerald-400);
+}
+
+.public-landing .landing-teal { color: var(--color-teal-400); }
+.public-landing .landing-cyan { color: var(--color-cyan-400); }
+.public-landing .landing-amber { color: var(--color-amber-400); }
+
+.public-landing[data-theme="light"] :is(.landing-link, .landing-emerald) {
+  color: var(--color-emerald-700);
+}
+
+.public-landing[data-theme="light"] .landing-teal { color: var(--color-teal-700); }
+.public-landing[data-theme="light"] .landing-cyan { color: var(--color-cyan-700); }
+.public-landing[data-theme="light"] .landing-amber { color: var(--color-amber-800); }
+
+.public-landing .landing-link:hover {
+  text-decoration: underline;
 }

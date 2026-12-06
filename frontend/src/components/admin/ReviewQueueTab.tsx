@@ -191,7 +191,7 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
             <button
               type="button"
               onClick={handleBulkRejectDrafts}
-              className="bg-red-600/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/20 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-1.5"
+              className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-1.5"
             >
               <X className="w-4 h-4" />
               <span>Bulk Reject All ({userDraftQuestions.length})</span>
@@ -199,7 +199,7 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
             <button
               type="button"
               onClick={handleBulkAcceptDrafts}
-              className="bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-violet-600/10 cursor-pointer flex items-center gap-1.5"
+              className="admin-button-primary font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-md shadow-violet-600/10 cursor-pointer flex items-center gap-1.5"
             >
               <CheckCircle className="w-4 h-4" />
               <span>Bulk Accept All ({userDraftQuestions.length})</span>
@@ -297,13 +297,13 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
               </button>
               <button
                 onClick={() => handleRejectDraft(activeReviewDraftId)}
-                className="bg-red-500/10 hover:bg-red-650 hover:text-white text-red-400 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all cursor-pointer border border-red-500/20"
+                className="bg-red-500/10 hover:bg-red-500/20 text-red-400 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all cursor-pointer border border-red-500/20"
               >
                 Reject & Trash Draft
               </button>
               <button
                 onClick={handlePublishDraft}
-                className="bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs px-6 py-2.5 rounded-xl transition-all shadow-md shadow-violet-600/10 cursor-pointer flex items-center gap-1.5 animate-pulse"
+                className="admin-button-primary font-extrabold text-xs px-6 py-2.5 rounded-xl transition-all shadow-md shadow-violet-600/10 cursor-pointer flex items-center gap-1.5 animate-pulse"
               >
                 <CheckCircle className="w-4 h-4" />
                 <span>Approve & Publish to System</span>
@@ -342,7 +342,7 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleAcceptDraftDirect(draft)}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-sm"
+                    className="admin-button-success text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 shadow-sm"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
                     <span>Accept</span>
@@ -350,7 +350,7 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartReviewDraft(draft)}
-                    className="bg-violet-600/20 hover:bg-violet-600 hover:text-white border border-violet-500/25 text-violet-400 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                    className="bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/25 text-violet-400 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>Review & Format</span>
@@ -358,7 +358,7 @@ export const ReviewQueueTab: React.FC<ReviewQueueTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRejectDraft(draft.id)}
-                    className="bg-red-500/10 hover:bg-red-650 hover:text-white text-red-400 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                    className="bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                   >
                     Reject
                   </button>

@@ -71,7 +71,7 @@ export const FlaggedIssuesTab: React.FC<FlaggedIssuesTabProps> = ({
               <div className="pt-3.5 border-t border-slate-850 flex justify-end">
                 <button
                   onClick={() => handleDeleteReport(report.id)}
-                  className="bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 border border-emerald-500/20 text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer"
+                  className="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer"
                 >
                   Mark Resolved / Dismiss Errata
                 </button>

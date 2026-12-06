@@ -210,30 +210,30 @@ export default function ForumView({ userProfile }: ForumViewProps) {
   });
 
   return (
-    <div id="forum-container" className="space-y-6 animate-in fade-in duration-200">
+    <div id="forum-container" className="portal-page space-y-6 animate-in fade-in duration-200">
       
       {/* Forum Banner Header */}
-      <div className="bg-gradient-to-r from-slate-900 to-indigo-950 border border-slate-800 p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
+      <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="bg-emerald-500/10 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/20 uppercase tracking-widest flex items-center gap-1">
+            <span className="bg-portal-brand/10 text-portal-brand text-[10px] font-bold px-2 py-0.5 rounded-full border border-portal-brand/20 uppercase tracking-widest flex items-center gap-1">
               <Sparkles className="w-3 h-3" /> Real-Time Active
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[10px] text-slate-400 italic">Auto-refreshing every 4s</span>
+            <span className="text-[10px] text-portal-muted italic">Auto-refreshing every 4s</span>
           </div>
-          <h2 className="text-xl font-bold text-white tracking-tight font-sans flex items-center gap-2.5 mt-1">
-            <MessageSquare className="w-5.5 h-5.5 text-emerald-400" />
+          <h2 className="text-xl font-bold text-portal-text tracking-tight font-sans flex items-center gap-2.5 mt-1">
+            <MessageSquare className="w-5.5 h-5.5 text-portal-brand" />
             <span>Interactive Candidates Forum</span>
           </h2>
-          <p className="text-slate-400 text-xs leading-relaxed max-w-xl font-sans">
+          <p className="text-portal-muted text-xs leading-relaxed max-w-xl font-sans">
             Ask licensing board questions, reply to other candidates in real-time, share high-yield clinical mnemonics, and interact with the NepMed MCQ Editorial Board.
           </p>
         </div>
 
         <button
           onClick={() => setIsCreatingThread(true)}
-          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-emerald-500/15 shrink-0 cursor-pointer"
+          className="portal-primary-button font-bold px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-emerald-500/15 shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Ask Board Question</span>
@@ -245,7 +245,7 @@ export default function ForumView({ userProfile }: ForumViewProps) {
         
         {/* Search Input */}
         <div className="md:col-span-4 relative">
-          <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
+          <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-portal-muted">
             <Search className="w-4 h-4" />
           </span>
           <input
@@ -253,12 +253,12 @@ export default function ForumView({ userProfile }: ForumViewProps) {
             placeholder="Search discussion threads..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-900 border border-slate-800 rounded-xl py-2.5 pl-9 pr-4 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+            className="w-full bg-portal-surface border border-portal-border rounded-xl py-2.5 pl-9 pr-4 text-xs text-portal-text placeholder:text-portal-muted focus:outline-none focus:border-portal-brand transition-colors"
           />
           {searchQuery && (
             <button 
               onClick={() => setSearchQuery("")} 
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-white"
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-portal-muted hover:text-portal-text"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -267,13 +267,13 @@ export default function ForumView({ userProfile }: ForumViewProps) {
 
         {/* Polling controller */}
         <div className="md:col-span-8 flex flex-wrap items-center justify-end gap-2 text-xs">
-          <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-xl">
-            <label className="flex items-center gap-1.5 cursor-pointer text-slate-400 select-none">
+          <div className="flex items-center gap-2 bg-portal-surface border border-portal-border px-3 py-1.5 rounded-xl">
+            <label className="flex items-center gap-1.5 cursor-pointer text-portal-muted select-none">
               <input
                 type="checkbox"
                 checked={isPolling}
                 onChange={(e) => setIsPolling(e.target.checked)}
-                className="rounded border-slate-800 bg-slate-950 text-emerald-500 focus:ring-0 w-3.5 h-3.5"
+                className="rounded border-portal-border bg-portal-inset text-portal-brand focus:ring-0 w-3.5 h-3.5"
               />
               <span className="text-[10px] font-semibold">Real-Time Polling</span>
             </label>
@@ -282,7 +282,7 @@ export default function ForumView({ userProfile }: ForumViewProps) {
           <button
             onClick={() => loadThreads(true)}
             disabled={loading}
-            className="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="bg-portal-surface hover:bg-portal-hover border border-portal-border text-portal-secondary px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>Force Reload</span>
@@ -298,8 +298,8 @@ export default function ForumView({ userProfile }: ForumViewProps) {
             onClick={() => setSelectedCategory(cat)}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer border ${
               selectedCategory === cat
-                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                : "bg-slate-900 text-slate-400 border-slate-800/80 hover:text-white hover:border-slate-700"
+                ? "bg-portal-brand/10 text-portal-brand border-portal-brand/20"
+                : "bg-portal-surface text-portal-muted border-portal-border hover:text-portal-text hover:border-portal-border"
             }`}
           >
             {cat}
@@ -309,16 +309,16 @@ export default function ForumView({ userProfile }: ForumViewProps) {
 
       {/* ---------------- NEW QUESTION THREAD MODAL ---------------- */}
       {isCreatingThread && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 text-slate-100">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-portal-scrim backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-portal-surface border border-portal-border w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 text-portal-text">
+            <div className="flex justify-between items-center pb-2 border-b border-portal-border">
               <div className="flex items-center gap-2">
-                <HelpCircle className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-bold text-white font-sans">Ask Candidate Community</h3>
+                <HelpCircle className="w-5 h-5 text-portal-brand" />
+                <h3 className="text-base font-bold text-portal-text font-sans">Ask Candidate Community</h3>
               </div>
               <button 
                 onClick={() => setIsCreatingThread(false)}
-                className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg cursor-pointer"
+                className="text-portal-muted hover:text-portal-text p-1 hover:bg-portal-hover rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -326,22 +326,22 @@ export default function ForumView({ userProfile }: ForumViewProps) {
 
             <form onSubmit={handleCreateThread} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Question Title / Summary</label>
+                <label className="block text-portal-muted font-semibold mb-1">Question Title / Summary</label>
                 <input 
                   type="text" 
                   value={newTitle} 
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand"
                   placeholder="e.g., What is the most common cause of neonatal mortality in Nepal?"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Subject Category</label>
+                <label className="block text-portal-muted font-semibold mb-1">Subject Category</label>
                 <select 
                   value={newCategory} 
                   onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500 cursor-pointer font-sans"
+                  className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand cursor-pointer font-sans"
                 >
                   {CATEGORIES.slice(1).map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -350,28 +350,28 @@ export default function ForumView({ userProfile }: ForumViewProps) {
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Provide Detailed Explanation / Context</label>
+                <label className="block text-portal-muted font-semibold mb-1">Provide Detailed Explanation / Context</label>
                 <textarea 
                   rows={4} 
                   value={newContent} 
                   onChange={(e) => setNewContent(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500 leading-relaxed font-sans"
+                  className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand leading-relaxed font-sans"
                   placeholder="Describe your confusion, mention alternative options or references here..."
                 />
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800/60">
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-portal-border">
                 <button
                   type="button"
                   onClick={() => setIsCreatingThread(false)}
-                  className="bg-slate-800 hover:bg-slate-700 text-white font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer"
+                  className="bg-portal-surface hover:bg-portal-hover text-portal-text font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={threadSubmitting}
-                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/15 disabled:opacity-50"
+                  className="portal-primary-button font-bold px-5 py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/15 disabled:opacity-50"
                 >
                   {threadSubmitting ? "Posting..." : "Post Question"}
                 </button>
@@ -384,13 +384,13 @@ export default function ForumView({ userProfile }: ForumViewProps) {
       {/* ---------------- FORUM THREADS FEED ---------------- */}
       <div className="space-y-4">
         {filteredThreads.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 p-8 text-center rounded-2xl">
-            <MessageSquare className="w-8 h-8 text-slate-600 mx-auto mb-2.5" />
-            <p className="text-slate-400 text-xs italic">No discussion threads found in this category.</p>
+          <div className="bg-portal-surface border border-portal-border p-8 text-center rounded-2xl">
+            <MessageSquare className="w-8 h-8 text-portal-muted mx-auto mb-2.5" />
+            <p className="text-portal-muted text-xs italic">No discussion threads found in this category.</p>
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery("")} 
-                className="text-emerald-400 hover:underline text-xs font-semibold mt-2 bg-transparent border-0 cursor-pointer"
+                className="text-portal-brand hover:underline text-xs font-semibold mt-2 bg-transparent border-0 cursor-pointer"
               >
                 Clear Search Filter
               </button>
@@ -405,7 +405,7 @@ export default function ForumView({ userProfile }: ForumViewProps) {
             return (
               <div 
                 key={thread.id} 
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-5 hover:border-slate-700/80 transition-all space-y-4"
+                className="bg-portal-surface border border-portal-border rounded-2xl p-5 hover:border-portal-border transition-all space-y-4"
               >
                 
                 {/* Thread Top Info */}
@@ -414,19 +414,19 @@ export default function ForumView({ userProfile }: ForumViewProps) {
                     <img 
                       src={thread.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(thread.authorName)}`} 
                       alt={thread.authorName} 
-                      className="w-10 h-10 bg-slate-800 rounded-xl border border-slate-700/60 p-0.5"
+                      className="w-10 h-10 bg-portal-surface rounded-xl border border-portal-border p-0.5"
                     />
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-white font-sans">{thread.authorName}</span>
+                        <span className="text-xs font-bold text-portal-text font-sans">{thread.authorName}</span>
                         {isEditorialStaff(thread.authorEmail) && (
-                          <span className="bg-emerald-500/10 text-emerald-400 text-[9px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/20 uppercase flex items-center gap-1 shrink-0">
-                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+                          <span className="bg-portal-brand/10 text-portal-brand text-[9px] font-bold px-1.5 py-0.5 rounded border border-portal-brand/20 uppercase flex items-center gap-1 shrink-0">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-portal-brand" />
                             <span>Editorial Board</span>
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5 font-sans">
+                      <div className="flex items-center gap-2 text-[10px] text-portal-muted mt-0.5 font-sans">
                         <span>{thread.authorEmail}</span>
                         <span>•</span>
                         <span className="flex items-center gap-1">
@@ -437,29 +437,29 @@ export default function ForumView({ userProfile }: ForumViewProps) {
                     </div>
                   </div>
 
-                  <span className="bg-slate-950 border border-slate-800/80 text-slate-400 text-[10px] font-bold px-2.5 py-1 rounded-lg">
+                  <span className="bg-portal-inset border border-portal-border text-portal-muted text-[10px] font-bold px-2.5 py-1 rounded-lg">
                     {thread.category}
                   </span>
                 </div>
 
                 {/* Question Content */}
                 <div className="space-y-2">
-                  <h3 className="text-sm font-bold text-white font-sans leading-snug">{thread.title}</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">{thread.content}</p>
+                  <h3 className="text-sm font-bold text-portal-text font-sans leading-snug">{thread.title}</h3>
+                  <p className="text-xs text-portal-secondary leading-relaxed font-sans whitespace-pre-wrap">{thread.content}</p>
                 </div>
 
                 {/* Footer Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/50 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-portal-border text-xs">
                   <button
                     onClick={() => setExpandedThreadId(isExpanded ? null : thread.id)}
-                    className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors cursor-pointer text-xs"
+                    className="flex items-center gap-2 text-portal-muted hover:text-portal-text transition-colors cursor-pointer text-xs"
                   >
-                    <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <MessageSquare className="w-4 h-4 text-portal-brand shrink-0" />
                     <span className="font-semibold text-[11px]">
                       {repliesCount} {repliesCount === 1 ? "Reply" : "Replies"}
                     </span>
                     {hasVerifiedReply && (
-                      <span className="bg-emerald-500/10 text-emerald-400 text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0">
+                      <span className="bg-portal-brand/10 text-portal-brand text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0">
                         Answered by Faculty
                       </span>
                     )}
@@ -468,7 +468,7 @@ export default function ForumView({ userProfile }: ForumViewProps) {
 
                   <button
                     onClick={() => setExpandedThreadId(thread.id)}
-                    className="text-emerald-400 hover:text-emerald-300 font-bold transition-all text-[11px] cursor-pointer"
+                    className="text-portal-brand hover:text-portal-brand font-bold transition-all text-[11px] cursor-pointer"
                   >
                     Reply to Question →
                   </button>
@@ -476,38 +476,38 @@ export default function ForumView({ userProfile }: ForumViewProps) {
 
                 {/* ---------------- EXPANDED THREAD REPLIES & DISPATCH ---------------- */}
                 {isExpanded && (
-                  <div className="pt-4 border-t border-slate-800/80 space-y-4 animate-in slide-in-from-top-3 duration-200">
+                  <div className="pt-4 border-t border-portal-border space-y-4 animate-in slide-in-from-top-3 duration-200">
                     
                     {/* Replies list */}
                     {repliesCount > 0 ? (
-                      <div className="space-y-3 pl-2 border-l-2 border-slate-800/80 max-h-96 overflow-y-auto">
+                      <div className="space-y-3 pl-2 border-l-2 border-portal-border max-h-96 overflow-y-auto">
                         {thread.replies.map((reply) => (
-                          <div key={reply.id} className="bg-slate-950 p-3.5 rounded-xl space-y-2 border border-slate-800/50">
+                          <div key={reply.id} className="bg-portal-inset p-3.5 rounded-xl space-y-2 border border-portal-border">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
                                 <img 
                                   src={reply.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(reply.authorName)}`} 
                                   alt={reply.authorName} 
-                                  className="w-6.5 h-6.5 bg-slate-800 rounded-lg"
+                                  className="w-6.5 h-6.5 bg-portal-surface rounded-lg"
                                 />
-                                <span className="text-[11px] font-bold text-slate-200 font-sans">{reply.authorName}</span>
+                                <span className="text-[11px] font-bold text-portal-secondary font-sans">{reply.authorName}</span>
                                 {isEditorialStaff(reply.authorEmail) && (
-                                  <span className="bg-emerald-500/10 text-emerald-400 text-[8px] font-bold px-1.5 py-0.1 border border-emerald-500/20 rounded uppercase flex items-center gap-0.5">
+                                  <span className="bg-portal-brand/10 text-portal-brand text-[8px] font-bold px-1.5 py-0.1 border border-portal-brand/20 rounded uppercase flex items-center gap-0.5">
                                     <CheckCircle2 className="w-2 h-2" /> Verified Faculty
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[9px] text-slate-500 font-sans flex items-center gap-1">
+                              <span className="text-[9px] text-portal-muted font-sans flex items-center gap-1">
                                 <Clock className="w-2.5 h-2.5" />
                                 {new Date(reply.createdAt).toLocaleDateString()}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-300 leading-relaxed font-sans whitespace-pre-wrap">{reply.content}</p>
+                            <p className="text-[11px] text-portal-secondary leading-relaxed font-sans whitespace-pre-wrap">{reply.content}</p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-[10px] text-slate-500 italic pl-3 leading-normal">
+                      <p className="text-[10px] text-portal-muted italic pl-3 leading-normal">
                         No candidate replies yet. Be the first to answer this question!
                       </p>
                     )}
@@ -519,7 +519,7 @@ export default function ForumView({ userProfile }: ForumViewProps) {
                         placeholder="Write your clinical answer/reply..."
                         value={replyTextMap[thread.id] || ""}
                         onChange={(e) => setReplyTextMap(prev => ({ ...prev, [thread.id]: e.target.value }))}
-                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 font-sans"
+                        className="flex-1 bg-portal-inset border border-portal-border rounded-xl px-3 py-2 text-xs text-portal-text placeholder:text-portal-muted focus:outline-none focus:border-portal-brand font-sans"
                         onKeyDown={(e) => {
                           if (e.key === "Enter") handlePostReply(thread.id);
                         }}
@@ -527,10 +527,10 @@ export default function ForumView({ userProfile }: ForumViewProps) {
                       <button
                         onClick={() => handlePostReply(thread.id)}
                         disabled={replySubmittingId === thread.id}
-                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                        className="portal-primary-button font-bold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50"
                       >
                         {replySubmittingId === thread.id ? (
-                          <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                          <span className="w-3.5 h-3.5 border-2 border-portal-border border-t-transparent rounded-full animate-spin" />
                         ) : (
                           <>
                             <Send className="w-3 h-3" />

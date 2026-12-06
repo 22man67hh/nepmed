@@ -949,7 +949,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
             onClick={() => setShowSource(!showSource)}
             className={`px-2 py-1 rounded text-[10px] font-bold transition-all flex items-center gap-1 ${
               showSource 
-                ? "bg-violet-600 text-white" 
+                ? "admin-button-primary"
                 : "bg-slate-800 text-slate-400 hover:text-slate-200"
             }`}
             title="Toggle HTML Source Editor"
@@ -964,12 +964,12 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
             onClick={() => setIsFullscreen(!isFullscreen)}
             className={`px-2 py-1 rounded text-[10px] font-bold transition-all flex items-center gap-1 ${
               isFullscreen 
-                ? "bg-amber-500 text-slate-950 font-black ring-1 ring-amber-400" 
+                ? "admin-button-warning font-black ring-1 ring-amber-400"
                 : "bg-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-750"
             }`}
             title={isFullscreen ? "Exit Fullscreen" : "Edit in Fullscreen"}
           >
-            {isFullscreen ? <Minimize2 className="w-3 h-3 text-slate-950" /> : <Maximize2 className="w-3 h-3" />}
+            {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
             <span>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</span>
           </button>
         </div>
@@ -1051,7 +1051,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
                     fileInputRef.current.click();
                   }
                 }}
-                className="flex-1 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-xs font-bold transition-colors shadow-lg shadow-violet-600/20"
+                className="flex-1 py-2 admin-button-primary rounded-xl text-xs font-bold transition-colors shadow-lg shadow-violet-600/20"
               >
                 Allow & Upload
               </button>
@@ -1151,7 +1151,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
                   setPastedExcelTableText("");
                   setShowExcelImportModal(false);
                 }}
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-colors shadow-lg shadow-emerald-600/20 cursor-pointer text-center"
+                className="flex-1 py-2.5 admin-button-success disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-xs font-bold transition-colors shadow-lg shadow-emerald-600/20 cursor-pointer text-center"
               >
                 Parse & Insert Table
               </button>

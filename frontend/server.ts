@@ -185,6 +185,7 @@ const proxyPrefixes = [
   "/api/my-history",
   "/api/pages",
   "/api/teams",
+  "/images/exams",
   "/storage"
 ];
 

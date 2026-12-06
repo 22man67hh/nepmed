@@ -180,31 +180,31 @@ export default function ReferEarnView({
   };
 
   return (
-    <div id="refer-earn-container" className="max-w-6xl mx-auto px-4 py-8 space-y-8 text-white">
+    <div id="refer-earn-container" className="portal-page space-y-6 text-portal-text">
       
       {/* Hero Banner Section */}
-      <div className="relative overflow-hidden bg-[#dff1e8] text-[#0f172a] border border-emerald-200/60 rounded-3xl p-6 md:p-10 shadow-lg">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative overflow-hidden bg-portal-surface border border-portal-border rounded-3xl p-6 md:p-10 shadow-lg">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-portal-brand/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-96 h-96 bg-portal-brand/10 rounded-full blur-3xl pointer-events-none" />
         
         <div className="max-w-3xl relative z-10 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-600/10 border border-emerald-600/20 rounded-full text-xs font-black text-emerald-800 uppercase tracking-widest">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-portal-brand/10 border border-portal-brand/20 rounded-full text-xs font-black text-portal-brand uppercase tracking-widest">
             <Gift className="w-3.5 h-3.5" />
             <span>Referral Program</span>
           </div>
-          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-[#0f172a]">
+          <h1 className="text-2xl md:text-4xl font-extrabold tracking-tight text-portal-text">
             {referConfig.title}
           </h1>
-          <p className="text-slate-700 text-sm md:text-base leading-relaxed">
+          <p className="text-portal-muted text-sm md:text-base leading-relaxed">
             {referConfig.subtitle}
           </p>
 
           <div className="flex flex-wrap gap-4 mt-2">
-            <div className="bg-white/60 backdrop-blur-sm border border-emerald-200/50 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">
-              <Coins className="w-8 h-8 text-amber-600 shrink-0" />
+            <div className="bg-portal-inset border border-portal-border rounded-2xl px-4 py-3 flex items-center gap-3 shadow-sm">
+              <Coins className="w-8 h-8 text-portal-accent shrink-0" />
               <div>
-                <p className="text-[10px] text-slate-600 font-bold uppercase tracking-wider leading-tight">Your Reward Points</p>
-                <p className="text-lg font-black text-emerald-800">{pointsBalance} Points</p>
+                <p className="text-[10px] text-portal-muted font-bold uppercase tracking-wider leading-tight">Your Reward Points</p>
+                <p className="text-lg font-black text-portal-brand">{pointsBalance} Points</p>
               </div>
             </div>
           </div>
@@ -218,37 +218,37 @@ export default function ReferEarnView({
         <div className="lg:col-span-2 space-y-6">
           
           {/* Share Block */}
-          <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-6">
-            <h2 className="text-base font-black text-white flex items-center gap-2">
+          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-6">
+            <h2 className="text-base font-black text-portal-text flex items-center gap-2">
               <span>🔗</span> Share Your Custom Referral Access
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               
               {/* Box 1: Code */}
-              <div className="bg-slate-950 p-4 rounded-xl space-y-2 border border-slate-850">
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Your Unique Code</span>
-                <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg p-2.5">
-                  <span className="font-mono text-sm font-black text-rose-400 select-all">{referralCode}</span>
+              <div className="bg-portal-inset p-4 rounded-xl space-y-2 border border-portal-border">
+                <span className="text-[10px] text-portal-muted uppercase tracking-wider font-bold">Your Unique Code</span>
+                <div className="flex items-center justify-between bg-portal-surface border border-portal-border rounded-lg p-2.5">
+                  <span className="font-mono text-sm font-black text-portal-danger select-all">{referralCode}</span>
                   <button 
                     onClick={handleCopyCode}
-                    className="p-1.5 hover:bg-slate-800 rounded text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    className="p-1.5 hover:bg-portal-hover rounded text-portal-muted hover:text-portal-text transition-colors cursor-pointer"
                   >
-                    {copiedCode ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    {copiedCode ? <Check className="w-4 h-4 text-portal-brand" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
               {/* Box 2: Link */}
-              <div className="bg-slate-950 p-4 rounded-xl space-y-2 border border-slate-850">
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Your Referral Invite Link</span>
-                <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg p-2.5">
-                  <span className="text-xs text-slate-400 font-medium truncate pr-4">{shareLink}</span>
+              <div className="bg-portal-inset p-4 rounded-xl space-y-2 border border-portal-border">
+                <span className="text-[10px] text-portal-muted uppercase tracking-wider font-bold">Your Referral Invite Link</span>
+                <div className="flex items-center justify-between bg-portal-surface border border-portal-border rounded-lg p-2.5">
+                  <span className="text-xs text-portal-muted font-medium truncate pr-4">{shareLink}</span>
                   <button 
                     onClick={handleCopyLink}
-                    className="p-1.5 hover:bg-slate-800 rounded text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+                    className="p-1.5 hover:bg-portal-hover rounded text-portal-muted hover:text-portal-text transition-colors cursor-pointer shrink-0"
                   >
-                    {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    {copiedLink ? <Check className="w-4 h-4 text-portal-brand" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
@@ -256,54 +256,54 @@ export default function ReferEarnView({
             </div>
 
             {/* Social Text Copy */}
-            <div className="bg-slate-950 p-4 rounded-xl space-y-2 border border-slate-850">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Default Invite Text Message</span>
-              <p className="text-xs text-slate-300 leading-normal italic bg-slate-900/60 p-3 rounded-lg border border-slate-850/50">
+            <div className="bg-portal-inset p-4 rounded-xl space-y-2 border border-portal-border">
+              <span className="text-[10px] text-portal-muted uppercase tracking-wider font-bold">Default Invite Text Message</span>
+              <p className="text-xs text-portal-secondary leading-normal italic bg-portal-surface p-3 rounded-lg border border-portal-border">
                 "{referConfig.promoMessage}"
               </p>
             </div>
           </div>
 
           {/* Program Rules */}
-          <div className="bg-slate-900/40 border border-slate-800/80 p-6 rounded-2xl space-y-4">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
+          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4">
+            <h2 className="text-sm font-black text-portal-text flex items-center gap-2">
               <span>📋</span> Referral Program Rules & Milestones
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {referConfig.rules.map((rule, idx) => (
-                <div key={idx} className="bg-slate-950/30 p-4 rounded-xl border border-slate-850/50 space-y-1">
+                <div key={idx} className="bg-portal-inset p-4 rounded-xl border border-portal-border space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded-full">Step {idx + 1}</span>
+                    <span className="text-xs font-black text-portal-danger bg-portal-danger/10 px-1.5 py-0.5 rounded-full">Step {idx + 1}</span>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed pt-1">{rule}</p>
+                  <p className="text-xs text-portal-secondary leading-relaxed pt-1">{rule}</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Referral Logs History */}
-          <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-4">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
+          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4">
+            <h2 className="text-sm font-black text-portal-text flex items-center gap-2">
               <span>👥</span> Your Successful Referrals ({referLogs.length})
             </h2>
 
             {referLogs.length === 0 ? (
-              <div className="bg-slate-950/40 p-8 rounded-xl border border-slate-850/60 text-center space-y-2 text-slate-400">
-                <Users className="w-8 h-8 text-slate-600 mx-auto" />
-                <p className="text-xs font-bold text-slate-300">No referrals registered yet.</p>
-                <p className="text-[11px] text-slate-500">Share your custom referral code or simulate signup in the right panel to test live!</p>
+              <div className="bg-portal-inset p-8 rounded-xl border border-portal-border text-center space-y-2 text-portal-muted">
+                <Users className="w-8 h-8 text-portal-muted mx-auto" />
+                <p className="text-xs font-bold text-portal-secondary">No referrals registered yet.</p>
+                <p className="text-[11px] text-portal-muted">Share your custom referral code or simulate signup in the right panel to test live!</p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-850 max-h-60 overflow-y-auto pr-2">
+              <div className="divide-y divide-portal-border max-h-60 overflow-y-auto pr-2">
                 {referLogs.map((log, idx) => (
                   <div key={idx} className="py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 bg-indigo-500/10 rounded-full border border-indigo-500/20 flex items-center justify-center text-xs font-bold text-indigo-400">
+                      <div className="w-8 h-8 bg-portal-brand/10 rounded-full border border-portal-brand/20 flex items-center justify-center text-xs font-bold text-portal-brand">
                         {log.friendEmail[0]?.toUpperCase()}
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-white font-mono">{log.friendEmail}</p>
-                        <p className="text-[10px] text-slate-500 flex items-center gap-1">
+                        <p className="text-xs font-bold text-portal-text font-mono">{log.friendEmail}</p>
+                        <p className="text-[10px] text-portal-muted flex items-center gap-1">
                           <Clock className="w-3 h-3" /> {new Date(log.date).toLocaleDateString()}
                         </p>
                       </div>
@@ -311,12 +311,12 @@ export default function ReferEarnView({
                     <div className="flex items-center gap-2.5">
                       <span className={`text-[10px] px-2 py-0.5 rounded font-black uppercase ${
                         log.type === "subscription" 
-                          ? "bg-amber-500/10 text-amber-400 border border-amber-500/20" 
-                          : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                          ? "bg-portal-accent/10 text-portal-accent border border-portal-accent/20"
+                          : "bg-portal-brand/10 text-portal-brand border border-portal-brand/20"
                       }`}>
                         {log.type === "subscription" ? "Upgraded Premium" : "Registered Only"}
                       </span>
-                      <span className="text-xs font-black text-amber-400">+{log.pointsEarned} Points</span>
+                      <span className="text-xs font-black text-portal-accent">+{log.pointsEarned} Points</span>
                     </div>
                   </div>
                 ))}
@@ -330,20 +330,20 @@ export default function ReferEarnView({
         <div className="space-y-6">
           
           {/* Box 1: Redeem points */}
-          <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-4 shadow-xl">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
+          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4 shadow-xl">
+            <h2 className="text-sm font-black text-portal-text flex items-center gap-2">
               <span>🎁</span> Redeem Points for Passes
             </h2>
-            <p className="text-xs text-slate-400">Redeem accumulated referral reward points instantly to unlock premium prep access.</p>
+            <p className="text-xs text-portal-muted">Redeem accumulated referral reward points instantly to unlock premium prep access.</p>
 
             {redemptionSuccess && (
-              <div className="bg-emerald-500/15 border border-emerald-500/20 text-emerald-400 text-xs p-3 rounded-lg font-semibold">
+              <div className="bg-portal-brand/15 border border-portal-brand/20 text-portal-brand text-xs p-3 rounded-lg font-semibold">
                 {redemptionSuccess}
               </div>
             )}
 
             {redemptionError && (
-              <div className="bg-rose-500/15 border border-rose-500/20 text-rose-400 text-xs p-3 rounded-lg font-semibold">
+              <div className="bg-portal-danger/15 border border-portal-danger/20 text-portal-danger text-xs p-3 rounded-lg font-semibold">
                 {redemptionError}
               </div>
             )}
@@ -354,20 +354,20 @@ export default function ReferEarnView({
                 { cost: 300, days: 7, title: "7 Days Unlimited Pass", badge: "Weekly Gold" },
                 { cost: 800, days: 30, title: "30 Days Comprehensive Pass", badge: "Mastery Crown" }
               ].map((reward) => (
-                <div key={reward.days} className="bg-slate-950 p-3.5 rounded-xl border border-slate-850 flex justify-between items-center">
+                <div key={reward.days} className="bg-portal-inset p-3.5 rounded-xl border border-portal-border flex justify-between items-center">
                   <div className="space-y-0.5">
-                    <span className="text-[9px] font-black uppercase text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">
+                    <span className="text-[9px] font-black uppercase text-portal-danger bg-portal-danger/10 px-1.5 py-0.5 rounded">
                       {reward.badge}
                     </span>
-                    <h4 className="text-xs font-bold text-white pt-1">{reward.title}</h4>
-                    <span className="text-[10px] text-slate-500 block">Cost: {reward.cost} Points</span>
+                    <h4 className="text-xs font-bold text-portal-text pt-1">{reward.title}</h4>
+                    <span className="text-[10px] text-portal-muted block">Cost: {reward.cost} Points</span>
                   </div>
                   <button
                     onClick={() => handleRedeemPoints(reward.cost, reward.days)}
                     className={`text-xs px-3 py-1.5 rounded-lg font-extrabold cursor-pointer transition-colors ${
                       pointsBalance >= reward.cost 
-                        ? "bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/10" 
-                        : "bg-slate-800 text-slate-500 border border-slate-750 cursor-not-allowed"
+                        ? "bg-accent-300 hover:bg-accent-400 text-[#0f172a] shadow-md shadow-amber-500/10"
+                        : "bg-portal-surface text-portal-muted border border-portal-border cursor-not-allowed"
                     }`}
                   >
                     Redeem
@@ -378,30 +378,30 @@ export default function ReferEarnView({
           </div>
 
           {/* Box 2: Sandbox Referral Simulator */}
-          <div className="bg-slate-900 border border-slate-850 p-6 rounded-2xl space-y-4 shadow-xl">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
+          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4 shadow-xl">
+            <h2 className="text-sm font-black text-portal-text flex items-center gap-2">
               <span>⚙️</span> Live Referral Simulator
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-portal-muted">
               Test your referral rewards program flow here! Type a simulated friend's email address to instantly mock a registered signup with your code.
             </p>
 
             {simulationSuccess && (
-              <div className="bg-emerald-500/15 border border-emerald-500/20 text-emerald-400 text-xs p-3 rounded-lg font-semibold">
+              <div className="bg-portal-brand/15 border border-portal-brand/20 text-portal-brand text-xs p-3 rounded-lg font-semibold">
                 {simulationSuccess}
               </div>
             )}
 
             <form onSubmit={handleSimulateInvitation} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-black uppercase text-slate-400 mb-1 tracking-wider">Friend's Email Address</label>
+                <label className="block text-[10px] font-black uppercase text-portal-muted mb-1 tracking-wider">Friend's Email Address</label>
                 <input
                   type="email"
                   required
                   value={friendEmail}
                   onChange={(e) => setFriendEmail(e.target.value)}
                   placeholder="e.g. medicalfriend@ioom.edu"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
+                  className="w-full bg-portal-inset border border-portal-border rounded-lg px-3 py-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-danger font-mono"
                 />
               </div>
 
@@ -411,9 +411,9 @@ export default function ReferEarnView({
                   id="friendUpgrades"
                   checked={friendUpgrades}
                   onChange={(e) => setFriendUpgrades(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-800 bg-slate-950 text-rose-500 focus:ring-0"
+                  className="w-4 h-4 rounded border-portal-border bg-portal-inset text-portal-danger focus:ring-0"
                 />
-                <label htmlFor="friendUpgrades" className="text-xs text-slate-300 font-bold cursor-pointer select-none">
+                <label htmlFor="friendUpgrades" className="text-xs text-portal-secondary font-bold cursor-pointer select-none">
                   Simulate friend paying for subscription (+{referConfig.pointsPerSub} bonus points!)
                 </label>
               </div>
@@ -421,7 +421,7 @@ export default function ReferEarnView({
               <button
                 type="submit"
                 disabled={isSimulating}
-                className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs py-2.5 rounded-xl border border-slate-700 flex items-center justify-center gap-2 cursor-pointer disabled:bg-slate-900 disabled:text-slate-600 disabled:border-transparent transition-colors"
+                className="w-full bg-portal-surface hover:bg-portal-hover text-portal-text font-bold text-xs py-2.5 rounded-xl border border-portal-border flex items-center justify-center gap-2 cursor-pointer disabled:bg-portal-surface disabled:text-portal-muted disabled:border-transparent transition-colors"
               >
                 {isSimulating ? (
                   <>
@@ -430,7 +430,7 @@ export default function ReferEarnView({
                   </>
                 ) : (
                   <>
-                    <UserPlus className="w-4 h-4 text-rose-400" />
+                    <UserPlus className="w-4 h-4 text-portal-danger" />
                     <span>Mock Friend Registration</span>
                   </>
                 )}

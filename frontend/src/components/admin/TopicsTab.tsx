@@ -167,7 +167,7 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
               setTopicForm({ name: "", subject_id: dbSubjects[0]?.uuid || "", weight: "0", icon: "tag" });
               setShowTopicModal(true);
             }}
-            className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10 shrink-0"
+            className="admin-button-primary font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10 shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">Add Topic</span>
@@ -356,7 +356,7 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 bg-violet-600 hover:bg-violet-500 text-white font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer font-sans"
+                className="flex-1 admin-button-primary font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer font-sans"
               >
                 {editingTopic ? "Save Changes" : "Create Topic"}
               </button>

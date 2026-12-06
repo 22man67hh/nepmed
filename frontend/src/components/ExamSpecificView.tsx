@@ -20,7 +20,8 @@ import {
   ChevronLeft,
   MapPin
 } from "lucide-react";
-import { QuestionSet, UserProfile } from "../types";
+import { Exam, QuestionSet, UserProfile } from "../types";
+import ExamImage from "./ExamImage";
 
 interface ExamSpecificViewProps {
   targetExam: string;
@@ -31,7 +32,7 @@ interface ExamSpecificViewProps {
   onSelectSet: (setId: string) => void;
   onBack?: () => void;
   cmsContent?: any;
-  dbExams?: any[];
+  dbExams?: Exam[];
 }
 
 export default function ExamSpecificView({
@@ -134,6 +135,7 @@ export default function ExamSpecificView({
   }
 
   const currentCmsExam = cmsContent?.targetExams?.find((e: any) => e.id === targetExam);
+  const examImage = dbExams.find(exam => (exam.slug || exam.code) === targetExam || String(exam.id) === targetExam)?.image;
   const headingText = currentCmsExam?.setwiseHeading || currentCmsExam?.name || examLabels[targetExam] || "Target Arena";
   const subheadingText = currentCmsExam?.setwiseSubheading || currentCmsExam?.description || examDescriptions[targetExam] || "Select any of the curated question papers below to begin...";
 
@@ -190,34 +192,38 @@ export default function ExamSpecificView({
   };
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto p-4 lg:p-6 text-slate-100">
+    <div className="portal-page space-y-6 text-portal-text">
       
       {/* Exam Page Header */}
-      <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-3xl translate-x-1/3 -translate-y-1/3" />
+      <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-portal-brand/5 rounded-full blur-3xl translate-x-1/3 -translate-y-1/3" />
         <div className="flex items-start gap-4 z-10">
           {onBack && (
             <button
               onClick={onBack}
-              className="text-slate-400 hover:text-white p-2.5 bg-slate-950/60 hover:bg-slate-800 rounded-xl border border-slate-800 cursor-pointer shrink-0 transition-colors flex items-center justify-center mt-1"
+              className="text-portal-muted hover:text-portal-text p-2.5 bg-portal-inset hover:bg-portal-inset rounded-xl border border-portal-border cursor-pointer shrink-0 transition-colors flex items-center justify-center mt-1"
               title="Back to Dashboard"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
           )}
           <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-3">
-              <Sparkles className="w-7 h-7 text-emerald-400 shrink-0" />
+            <h2 className="text-2xl sm:text-3xl font-black text-portal-text tracking-tight flex items-center gap-3">
+              <ExamImage
+                image={examImage}
+                className="size-10 shrink-0 rounded-lg object-cover"
+                fallback={<Sparkles className="w-7 h-7 text-portal-brand shrink-0" />}
+              />
               {headingText}
             </h2>
-            <p className="text-slate-400 text-sm max-w-2xl mt-2 leading-relaxed">
+            <p className="text-portal-muted text-sm max-w-2xl mt-2 leading-relaxed">
               {subheadingText}
             </p>
           </div>
         </div>
 
         {hasActiveSub && (
-          <div className="mt-4 inline-flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-1.5 rounded-lg text-emerald-400 text-xs font-bold">
+          <div className="mt-4 inline-flex items-center gap-2 bg-portal-brand/10 border border-portal-brand/25 px-3.5 py-1.5 rounded-lg text-portal-brand text-xs font-bold">
             <Unlock className="w-3.5 h-3.5" /> Full Access Pass Active (Expires {new Date(userProfile.subscription!.expiresAt).toLocaleDateString()})
           </div>
         )}
@@ -227,46 +233,46 @@ export default function ExamSpecificView({
       <div className="space-y-4">
         
         {/* Navigation bar and filters */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-portal-border pb-2">
           
           {/* Main tabs */}
           <div className="flex gap-2.5 overflow-x-auto pb-1 sm:pb-0">
             <button
               onClick={() => { setFilterType("all"); setSelectedYear("all"); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-3.5 min-h-10 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 filterType === "all" 
-                  ? "bg-slate-800 text-white border border-slate-700" 
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-portal-inset text-portal-text border border-portal-border"
+                  : "text-portal-muted hover:text-portal-text"
               }`}
             >
               All Sets ({currentExamSets.length})
             </button>
             <button
               onClick={() => { setFilterType("past-year"); setSelectedYear("all"); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-3.5 min-h-10 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 filterType === "past-year" 
-                  ? "bg-slate-800 text-white border border-slate-700" 
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-portal-inset text-portal-text border border-portal-border"
+                  : "text-portal-muted hover:text-portal-text"
               }`}
             >
               Past Year Papers
             </button>
             <button
               onClick={() => { setFilterType("mock-test"); setSelectedYear("all"); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-3.5 min-h-10 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 filterType === "mock-test" 
-                  ? "bg-slate-800 text-white border border-slate-700" 
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-portal-inset text-portal-text border border-portal-border"
+                  : "text-portal-muted hover:text-portal-text"
               }`}
             >
               Mock Tests
             </button>
             <button
               onClick={() => { setFilterType("free"); setSelectedYear("all"); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-3.5 min-h-10 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 filterType === "free" 
-                  ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" 
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-portal-brand/10 text-portal-brand border border-portal-brand/25"
+                  : "text-portal-muted hover:text-portal-text"
               }`}
             >
               Free Sets Only
@@ -274,14 +280,14 @@ export default function ExamSpecificView({
           </div>
 
           {targetExam === "loksewa" && (
-            <div className="flex items-center gap-2 bg-slate-950/40 p-1.5 rounded-xl border border-slate-800">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+            <div className="flex items-center gap-2 bg-portal-inset p-1.5 rounded-xl border border-portal-border">
+              <span className="text-xs font-bold text-portal-muted uppercase tracking-wider flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5" /> Province Filter:
               </span>
               <select
                 value={selectedProvince}
                 onChange={(e) => setSelectedProvince(e.target.value)}
-                className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg py-1 px-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer font-sans"
+                className="bg-portal-surface border border-portal-control text-portal-secondary text-xs rounded-lg py-1 px-2.5 focus:border-portal-brand cursor-pointer font-sans"
               >
                 <option value="all">All Provinces / Central</option>
                 <option value="central">Central Loksewa</option>
@@ -299,13 +305,13 @@ export default function ExamSpecificView({
           {/* Sub-Filters: Date/Year selector if Past Years are viewed */}
           {(filterType === "past-year" || filterType === "all") && pastPaperYears.length > 0 && (
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+              <span className="text-xs font-bold text-portal-muted uppercase tracking-wider flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" /> Date Filter:
               </span>
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
-                className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg py-1 px-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                className="bg-portal-surface border border-portal-control text-portal-secondary text-xs rounded-lg py-1 px-2.5 focus:border-portal-brand cursor-pointer"
               >
                 <option value="all">All Dates</option>
                 {pastPaperYears.map(year => (
@@ -326,42 +332,42 @@ export default function ExamSpecificView({
               return (
                 <div 
                   key={set.id}
-                  className="bg-slate-900 border border-slate-800 rounded-xl p-5 hover:border-slate-700 transition-all flex flex-col justify-between"
+                  className="bg-portal-surface border border-portal-border rounded-xl p-5 hover:border-portal-border transition-all flex flex-col justify-between"
                 >
                   <div>
                     {/* Top status headers */}
                     <div className="flex justify-between items-start gap-2 mb-3">
-                      <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded border uppercase flex items-center gap-1 ${
+                      <span className={`text-xs font-extrabold px-2 py-0.5 rounded border uppercase flex items-center gap-1 ${
                         set.type === "past-year" 
-                          ? "bg-indigo-500/10 text-indigo-400 border-indigo-500/20" 
-                          : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                          ? "bg-portal-inset text-portal-secondary border-portal-border"
+                          : "bg-portal-brand/10 text-portal-brand border-portal-brand/25"
                       }`}>
                         <FileText className="w-3 h-3" />
                         {set.type === "past-year" ? "Past Year" : "Mock Test"}
                       </span>
 
                       {set.isFree ? (
-                        <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded uppercase flex items-center gap-1">
-                          <Zap className="w-3 h-3 text-emerald-400" /> Free Set
+                        <span className="text-xs font-extrabold text-portal-brand bg-portal-brand/10 border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-portal-brand" /> Free Set
                         </span>
                       ) : isUnlocked ? (
-                        <span className="text-[9px] font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                        <span className="text-xs font-extrabold text-portal-brand bg-portal-brand/10 border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
                           <Unlock className="w-3 h-3" /> Unlocked
                         </span>
                       ) : (
-                        <span className="text-[9px] font-extrabold text-amber-500 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                        <span className="text-xs font-extrabold text-portal-accent bg-portal-accent/10 border border-portal-accent/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
                           <Lock className="w-3 h-3" /> Locked
                         </span>
                       )}
                     </div>
 
                     {/* Title */}
-                    <h4 className="text-base font-bold text-white tracking-tight leading-snug">
+                    <h4 className="text-base font-bold text-portal-text tracking-tight leading-snug">
                       {set.title}
                     </h4>
 
                     {/* Stats */}
-                    <div className="flex items-center gap-x-4 mt-2 text-xs text-slate-500">
+                    <div className="flex items-center gap-x-4 mt-2 text-xs text-portal-muted">
                       <span>{set.questions.length} Questions</span>
                       <span>•</span>
                       <span>{set.durationMinutes} Minutes</span>
@@ -375,14 +381,14 @@ export default function ExamSpecificView({
                   </div>
 
                   {/* Footer actions */}
-                  <div className="mt-5 pt-4 border-t border-slate-800/60 flex items-center justify-between gap-4">
+                  <div className="mt-5 pt-4 border-t border-portal-border flex items-center justify-between gap-4">
                     <div className="text-left">
                       {set.isFree ? (
-                        <p className="text-sm font-black text-emerald-400">FREE</p>
+                        <p className="text-sm font-black text-portal-brand">FREE</p>
                       ) : (
                         <div>
-                          <p className="text-xs text-slate-500 leading-none">Price</p>
-                          <p className="text-sm font-black text-white mt-0.5">Rs. {set.price}</p>
+                          <p className="text-xs text-portal-muted leading-none">Price</p>
+                          <p className="text-sm font-black text-portal-text mt-0.5">Rs. {set.price}</p>
                         </div>
                       )}
                     </div>
@@ -390,7 +396,7 @@ export default function ExamSpecificView({
                     {isUnlocked ? (
                       <button
                         onClick={() => onSelectSet(set.id)}
-                        className="bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-emerald-500/5"
+                        className="portal-primary-button font-bold px-4 py-2 rounded-lg text-xs min-h-10 flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-emerald-500/5"
                       >
                         <span>Start Practice</span>
                         <Unlock className="w-3.5 h-3.5" />
@@ -398,7 +404,7 @@ export default function ExamSpecificView({
                     ) : (
                       <button
                         onClick={() => handleOpenSetPurchase(set)}
-                        className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-amber-500/5"
+                        className="bg-portal-accent/10 hover:bg-portal-accent/20 text-portal-accent border border-portal-accent/30 font-bold px-4 py-2 rounded-lg text-xs min-h-10 flex items-center gap-1.5 cursor-pointer transition-colors shadow-md shadow-amber-500/5"
                       >
                         <span>Buy Set</span>
                         <Lock className="w-3.5 h-3.5" />
@@ -413,10 +419,10 @@ export default function ExamSpecificView({
 
         {/* Subscription/Access Package Grid */}
         {!hasActiveSub && premiumPackages.length > 0 && (
-          <div className="space-y-4 pt-6 border-t border-slate-800">
+          <div className="space-y-4 pt-6 border-t border-portal-border">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white tracking-tight">🎯 Premium Memberships</h3>
-              <span className="text-xs text-slate-400 font-sans">Unlock all question sets, answers, and AI explanations</span>
+              <h3 className="text-lg font-bold text-portal-text tracking-tight">🎯 Premium Memberships</h3>
+              <span className="text-xs text-portal-muted font-sans">Unlock all question sets, answers, and AI explanations</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -427,34 +433,34 @@ export default function ExamSpecificView({
                 
                 // Colors based on index for variety
                 const colors = [
-                  { text: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/10", btn: "bg-slate-800 hover:bg-slate-700 text-white" },
-                  { text: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/10", btn: "bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 shadow-emerald-500/10" },
-                  { text: "text-indigo-400", bg: "bg-indigo-500/10", border: "border-indigo-500/10", btn: "bg-slate-800 hover:bg-slate-700 text-white" }
+                  { text: "text-portal-brand", bg: "bg-portal-brand/10", border: "border-portal-brand/20", btn: "bg-portal-inset hover:bg-portal-hover text-portal-text" },
+                  { text: "text-portal-accent", bg: "bg-portal-accent/10", border: "border-portal-accent/20", btn: "portal-primary-button shadow-emerald-500/10" },
+                  { text: "text-portal-secondary", bg: "bg-portal-inset", border: "border-portal-border", btn: "bg-portal-inset hover:bg-portal-hover text-portal-text" }
                 ];
                 const theme = colors[index % colors.length];
 
                 return (
-                  <div key={pkg.id} className={`bg-slate-900/60 border ${isPopular ? 'border-2 border-emerald-500/30 shadow-lg shadow-emerald-500/5' : 'border-slate-800 hover:border-slate-700/80'} p-5 rounded-xl transition-all flex flex-col justify-between relative`}>
-                                          <h4 className="text-base font-bold text-white">{pkg.name}</h4>
+                  <div key={pkg.id} className={`bg-portal-surface border ${isPopular ? 'border-2 border-portal-brand/30 shadow-lg shadow-emerald-500/5' : 'border-portal-border hover:border-portal-control'} p-5 rounded-xl transition-all flex flex-col justify-between relative`}>
+                                          <h4 className="text-base font-bold text-portal-text">{pkg.name}</h4>
 
                     {isPopular && (
-                      <div className="absolute -top-3 right-4 bg-emerald-500 text-slate-900 text-[9px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                      <div className="absolute -top-3 right-4 bg-portal-brand/10 text-portal-brand text-xs font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                         Most Popular
                       </div>
                     )}
                     <div>
-                      <span className={`text-[9px] font-bold uppercase tracking-wider ${theme.text} ${theme.bg} px-2 py-0.5 rounded border ${theme.border} mb-3.5 inline-block`}>
+                      <span className={`text-xs font-bold uppercase tracking-wider ${theme.text} ${theme.bg} px-2 py-0.5 rounded border ${theme.border} mb-3.5 inline-block`}>
                         {pkg.duration} Days Access
                       </span>
-                      <p className="text-xs text-slate-400 mt-1 font-sans line-clamp-2">{pkg.description || "Comprehensive access to all prep materials."}</p>
+                      <p className="text-xs text-portal-muted mt-1 font-sans line-clamp-2">{pkg.description || "Comprehensive access to all prep materials."}</p>
                     </div>
                     <div className="mt-5">
                       <div className="flex items-baseline gap-1 mb-3 font-mono">
-                        <span className={`text-2xl font-black ${isPopular ? 'text-emerald-400' : 'text-white'}`}>{priceDisplay}</span>
-                        {!isFree && <span className="text-slate-500 text-xs font-sans">/ {pkg.duration} Days</span>}
+                        <span className={`text-2xl font-black ${isPopular ? 'text-portal-brand' : 'text-portal-text'}`}>{priceDisplay}</span>
+                        {!isFree && <span className="text-portal-muted text-xs font-sans">/ {pkg.duration} Days</span>}
                       </div>
                       {userProfile.activePackages?.some((ap: any) => ap.id === pkg.id) ? (
-                        <div className="w-full font-bold uppercase tracking-widest text-center py-2 px-3 rounded-lg text-xs bg-emerald-500 text-white cursor-default">
+                        <div className="w-full font-bold uppercase tracking-widest text-center py-2 px-3 rounded-lg text-xs bg-portal-brand/10 text-portal-brand cursor-default">
                           Subscribed
                         </div>
                       ) : (
@@ -477,43 +483,43 @@ export default function ExamSpecificView({
       </div>
 
       {showPurchaseModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 relative shadow-2xl">
+        <div className="fixed inset-0 bg-portal-scrim backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-portal-surface border border-portal-border rounded-2xl w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:p-6 relative shadow-2xl">
             <button
               onClick={() => setShowPurchaseModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="absolute top-4 right-4 text-portal-muted hover:text-portal-text transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="text-center mb-6">
-              <span className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-3 border border-emerald-500/20">
-                <CreditCard className="w-6 h-6 text-emerald-400" />
+              <span className="w-12 h-12 rounded-full bg-portal-brand/10 flex items-center justify-center mx-auto mb-3 border border-portal-brand/25">
+                <CreditCard className="w-6 h-6 text-portal-brand" />
               </span>
-              <h3 className="text-xl font-bold text-white tracking-tight">Checkout Details</h3>
-              <p className="text-xs text-slate-400 mt-1">Unlock Nepalese medical prep premium resources instantly</p>
+              <h3 className="text-xl font-bold text-portal-text tracking-tight">Checkout Details</h3>
+              <p className="text-xs text-portal-muted mt-1">Unlock Nepalese medical prep premium resources instantly</p>
             </div>
 
-            <div className="bg-slate-950/50 rounded-xl p-4 border border-slate-800 mb-6 space-y-2">
-              <div className="flex justify-between text-xs text-slate-400">
+            <div className="bg-portal-inset rounded-xl p-4 border border-portal-border mb-6 space-y-2">
+              <div className="flex justify-between text-xs text-portal-muted">
                 <span>Product Name</span>
-                <span className="font-semibold text-white truncate max-w-[200px]" title={targetPurchaseName}>
+                <span className="font-semibold text-portal-text truncate max-w-[200px]" title={targetPurchaseName}>
                   {targetPurchaseName}
                 </span>
               </div>
-              <div className="flex justify-between text-xs text-slate-400">
+              <div className="flex justify-between text-xs text-portal-muted">
                 <span>Subject / Exam</span>
-                <span className="font-semibold text-white capitalize">{examLabels[targetExam]}</span>
+                <span className="font-semibold text-portal-text capitalize">{examLabels[targetExam]}</span>
               </div>
-              <div className="border-t border-slate-800/80 pt-2 flex justify-between text-sm">
-                <span className="font-bold text-white">Amount Due</span>
-                <span className="font-black text-emerald-400">Rs. {targetPurchasePrice}</span>
+              <div className="border-t border-portal-border pt-2 flex justify-between text-sm">
+                <span className="font-bold text-portal-text">Amount Due</span>
+                <span className="font-black text-portal-brand">Rs. {targetPurchasePrice}</span>
               </div>
             </div>
 
             {/* Nepalese Gateway Selector */}
             <div className="space-y-2.5 mb-6">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Select Nepal Payment Option</p>
+              <p className="text-xs font-semibold text-portal-muted uppercase tracking-wider">Select Nepal Payment Option</p>
               
               <div className="grid grid-cols-3 gap-2">
                 
@@ -537,14 +543,14 @@ export default function ExamSpecificView({
                   onClick={() => setSelectedGateway("khalti")}
                   className={`border p-3 rounded-xl flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
                     selectedGateway === "khalti" 
-                      ? "border-purple-500 bg-purple-500/5 text-white" 
-                      : "border-slate-800 bg-slate-950/20 text-slate-400 hover:border-slate-700"
+                      ? "border-portal-brand/50 bg-portal-brand/10 text-portal-text"
+                      : "border-portal-border bg-portal-inset text-portal-muted hover:border-portal-border"
                   }`}
                 >
-                  <div className="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-slate-950 font-black text-[10px]">
+                  <div className="w-6 h-6 rounded-full bg-portal-inset flex items-center justify-center text-portal-brand font-black text-xs">
                     k
                   </div>
-                  <span className="text-[10px] font-bold">Khalti Wallet</span>
+                  <span className="text-xs font-bold">Khalti Wallet</span>
                 </button>
 
                 {/* IME Pay */}
@@ -568,11 +574,11 @@ export default function ExamSpecificView({
             <button
               onClick={handleConfirmPurchase}
               disabled={isProcessing}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-black py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/10"
+              className="w-full portal-primary-button font-black py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/10"
             >
               {isProcessing ? (
                 <>
-                  <span className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                   Connecting to Gateway...
                 </>
               ) : (

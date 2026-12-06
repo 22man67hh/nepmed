@@ -24,7 +24,7 @@ import {
   Upload,
   Share
 } from "lucide-react";
-import { QuestionSet, Question, CMSContent } from "../types";
+import { QuestionSet, Question, CMSContent, Exam } from "../types";
 import { 
   SUBJECTS_CLASSIFICATION, 
   normalizeSubjectName, 
@@ -39,6 +39,31 @@ import {
 } from "../subjectsData";
 import RichTextEditor from "./RichTextEditor";
 
+interface PracticeSubject {
+  uuid?: string;
+  id?: string | number;
+  name: string;
+  exam_id?: string | number | null;
+  exam_slug?: string | null;
+  exam?: Exam | null;
+  icon?: string | null;
+  weight?: number | string | null;
+  category?: string | null;
+}
+
+interface PracticeTopic {
+  subject_id: string | number;
+  name: string;
+  icon?: string | null;
+  weight?: number | string | null;
+}
+
+const nameKey = (name: string) => name.trim().toLowerCase();
+const subjectAlias = (name: string) => nameKey(normalizeSubjectName(name.trim()));
+const examAssignments = (subject: PracticeSubject) =>
+  [subject.exam_id, subject.exam_slug, subject.exam?.id, subject.exam?.slug, subject.exam?.code]
+    .filter(key => key != null && key !== "");
+
 interface PracticeViewProps {
   allSets: QuestionSet[];
   targetExam: string;
@@ -48,8 +73,9 @@ interface PracticeViewProps {
   setUserDraftQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
   onSaveSets?: (sets: QuestionSet[]) => void;
   cmsContent: CMSContent;
-  dbSubjects?: any[];
-  dbTopics?: any[];
+  dbExams: Exam[];
+  dbSubjects: PracticeSubject[];
+  dbTopics: PracticeTopic[];
 }
 
 export default function PracticeView({ 
@@ -61,86 +87,81 @@ export default function PracticeView({
   setUserDraftQuestions,
   onSaveSets,
   cmsContent,
-  dbSubjects: dbSubjectsProp = [],
-  dbTopics: dbTopicsProp = []
+  dbExams,
+  dbSubjects,
+  dbTopics
 }: PracticeViewProps) {
-  const [dbSubjects, setDbSubjects] = useState<any[]>(dbSubjectsProp);
-  const [dbTopics, setDbTopics] = useState<any[]>(dbTopicsProp);
+  const selectedExam = dbExams.find(exam =>
+    [exam.id, exam.slug, exam.code].some(key => key != null && nameKey(String(key)) === nameKey(targetExam))
+  );
+  const examKey = nameKey(selectedExam?.slug || selectedExam?.code || targetExam);
+  const examKeys = useMemo(() => new Set(
+    [targetExam, selectedExam?.id, selectedExam?.slug, selectedExam?.code]
+      .filter(key => key != null && key !== "")
+      .map(key => nameKey(String(key)))
+  ), [targetExam, selectedExam]);
+  const configuredExam = cmsContent.targetExams?.find(exam => examKeys.has(nameKey(String(exam.id))));
+  const currentExamStyle: "mec-ug" | "mec-pg" = configuredExam?.style
+    || (examKey.includes("ug") || examKey.includes("undergrad") ? "mec-ug" : "mec-pg");
 
-  useEffect(() => {
-    if (dbSubjectsProp && dbSubjectsProp.length > 0) {
-      setDbSubjects(dbSubjectsProp);
-    }
-  }, [dbSubjectsProp]);
+  const examSubjects = useMemo(() => {
+    const syllabus = currentExamStyle === "mec-ug"
+      ? cmsContent.mecUgClassification || MEC_UG_CLASSIFICATION
+      : cmsContent.mecPgClassification || ALL_STANDARD_SUBJECTS.map(subject => ({ subject, enabled: true, targetExam: "mec-pg" }));
+    const syllabusNames = new Set(syllabus
+      .filter(item => item.enabled !== false && (item.targetExam
+        ? item.targetExam === "all" || examKeys.has(nameKey(item.targetExam))
+        : examKey === currentExamStyle))
+      .map(item => nameKey(item.subject)));
 
-  useEffect(() => {
-    if (dbTopicsProp && dbTopicsProp.length > 0) {
-      setDbTopics(dbTopicsProp);
-    }
-  }, [dbTopicsProp]);
+    return dbSubjects.filter(subject => {
+      const assignments = examAssignments(subject);
+      if (assignments.length > 0) {
+        return assignments.some(key => examKeys.has(nameKey(String(key))));
+      }
+      return syllabusNames.has(nameKey(subject.name));
+    });
+  }, [currentExamStyle, cmsContent.mecUgClassification, cmsContent.mecPgClassification, examKey, examKeys, dbSubjects]);
 
-  useEffect(() => {
-    if (dbSubjects.length === 0) {
-      fetch("/api/subjects")
-        .then(res => res.json())
-        .then(data => {
-          if (data.status && Array.isArray(data.subjects)) {
-            setDbSubjects(data.subjects);
-          }
-        })
-        .catch(err => console.error("Failed to fetch subjects in PracticeView:", err));
+  const sharedSubjects = useMemo(() => {
+    const populatedIds = new Set<string>();
+    const populatedNames = new Set<string>();
+    for (const question of independentQuestions) {
+      if (question.subjectId != null) populatedIds.add(question.subjectId);
+      else if (question.subject?.trim()) populatedNames.add(nameKey(question.subject));
     }
-    if (dbTopics.length === 0) {
-      fetch("/api/topics")
-        .then(res => res.json())
-        .then(data => {
-          if (data.status && Array.isArray(data.topics)) {
-            setDbTopics(data.topics);
-          }
-        })
-        .catch(err => console.error("Failed to fetch topics in PracticeView:", err));
-    }
-  }, [dbSubjects, dbTopics]);
+    const hasQuestions = (subject: PracticeSubject) => {
+      const id = subject.uuid ?? subject.id;
+      return (id != null && populatedIds.has(String(id))) || populatedNames.has(nameKey(subject.name));
+    };
+    if (examSubjects.some(hasQuestions)) return [];
+    return dbSubjects.filter(subject => examAssignments(subject).length === 0 && hasQuestions(subject));
+  }, [dbSubjects, examSubjects, independentQuestions]);
+  const isSharedPractice = sharedSubjects.length > 0;
+  const matchingSubjects = isSharedPractice ? sharedSubjects : examSubjects;
 
-  // Dynamically load UG subjects strictly from DB data
   const MEC_UG_CLASSIFICATION_DYNAMIC = useMemo(() => {
-    const matchingDbSubjects = dbSubjects.filter(sub => 
-      sub.exam_id === targetExam || 
-      sub.exam_slug === targetExam || 
-      String(sub.exam_id) === String(targetExam) ||
-      sub.exam?.slug === targetExam ||
-      sub.exam?.code === targetExam
-    );
-    
-    return matchingDbSubjects.map(sub => {
-      const matchedTopics = dbTopics.filter(t => t.subject_id === sub.id || t.subject_id === sub.uuid || String(t.subject_id) === String(sub.id));
+    return matchingSubjects.map(sub => {
+      const subjectId = sub.uuid ?? sub.id;
+      const matchedTopics = subjectId == null ? [] : dbTopics.filter(t => String(t.subject_id) === String(subjectId));
       return {
         subject: sub.name,
         icon: sub.icon || "book-open",
-        weight: sub.weight || 0,
+        weight: Number(sub.weight) || 0,
         topics: matchedTopics.map(t => ({
           name: t.name,
           icon: t.icon || "tag",
-          weight: t.weight || 0
+          weight: Number(t.weight) || 0
         }))
       };
     });
-  }, [targetExam, dbSubjects, dbTopics]);
+  }, [matchingSubjects, dbTopics]);
 
-  // Dynamically load PG subjects strictly from DB data
   const SUBJECTS_CLASSIFICATION_DYNAMIC = useMemo(() => {
-    const matchingDbSubjects = dbSubjects.filter(sub => 
-      sub.exam_id === targetExam || 
-      sub.exam_slug === targetExam || 
-      String(sub.exam_id) === String(targetExam) ||
-      sub.exam?.slug === targetExam ||
-      sub.exam?.code === targetExam
-    );
-    
     // Auto-discover unique categories from the DB subjects instead of hardcoding preclinical/clinical/short
     const grouped: Record<string, SubjectItem[]> = {};
     
-    matchingDbSubjects.forEach(sub => {
+    matchingSubjects.forEach(sub => {
       // Default to "General" if no category is provided by DB
       const category = sub.category ? String(sub.category).toLowerCase() : "general";
       if (!grouped[category]) {
@@ -150,24 +171,13 @@ export default function PracticeView({
     });
     
     return grouped;
-  }, [targetExam, dbSubjects]);
+  }, [matchingSubjects]);
 
   // Dynamically calculate UG subject weights
   const MEC_UG_SUBJECT_WEIGHTS_DYNAMIC = useMemo(() => {
     const weights: Record<string, number> = {};
     MEC_UG_CLASSIFICATION_DYNAMIC.forEach(cat => {
       weights[cat.subject] = cat.weight;
-    });
-    return weights;
-  }, [MEC_UG_CLASSIFICATION_DYNAMIC]);
-
-  // Dynamically calculate UG topic weights
-  const MEC_UG_TOPIC_WEIGHTS_DYNAMIC = useMemo(() => {
-    const weights: Record<string, number> = {};
-    MEC_UG_CLASSIFICATION_DYNAMIC.forEach(cat => {
-      cat.topics.forEach(top => {
-        weights[top.name] = top.weight;
-      });
     });
     return weights;
   }, [MEC_UG_CLASSIFICATION_DYNAMIC]);
@@ -194,16 +204,6 @@ export default function PracticeView({
   // Toggle between Practice Engine, Student Creator Hub, and Question Search
   const [activeTab, setActiveTab] = useState<"practice" | "creator" | "search">("practice");
   
-  // High level exam format style: detects if target exam style is "mec-ug" or "mec-pg"
-  const currentExamStyle = useMemo(() => {
-    const found = cmsContent.targetExams?.find((e: any) => e.id === targetExam);
-    if (found?.style) return found.style;
-    if (targetExam === "mec-ug" || targetExam?.includes("ug") || targetExam?.toLowerCase().includes("undergrad")) {
-      return "mec-ug";
-    }
-    return "mec-pg";
-  }, [cmsContent.targetExams, targetExam]);
-
   const [examStyle, setExamStyle] = useState<"mec-ug" | "mec-pg">(currentExamStyle);
 
   // Sync exam style and default selections when targetExam changes
@@ -226,7 +226,7 @@ export default function PracticeView({
     if (currentExamStyle === "mec-ug") {
       setDraftSubject(defaultUg);
       setUgSubjectTab(defaultUg);
-      setSelectedSubject(defaultUg);
+      setSelectedSubject(MEC_UG_CLASSIFICATION_DYNAMIC[0]?.subject ?? null);
     } else {
       setDraftSubject(defaultPg);
       setSelectedSubject(null);
@@ -735,29 +735,48 @@ export default function PracticeView({
     return questions;
   }, [allSets, independentQuestions]);
 
-  // 2. Classify questions by Subject & Topic for MEC-UG, and standard for PG
+  // Index the selected exam's questions by subject and by topic within that subject.
   const classifiedPool = useMemo(() => {
-    const subjectMap: { [subject: string]: Question[] } = {};
-    const topicMap: { [topic: string]: Question[] } = {};
+    const subjectIds = new Map<string, string>();
+    const subjectNames = new Map<string, string>();
+    const aliases = new Map<string, string>();
+    for (const subject of matchingSubjects) {
+      const id = subject.uuid ?? subject.id;
+      if (id != null) subjectIds.set(String(id), subject.name);
+      subjectNames.set(nameKey(subject.name), subject.name);
+      aliases.set(subjectAlias(subject.name), subject.name);
+    }
 
-    allPoolQuestions.forEach(q => {
-      const normSub = normalizeSubjectName(q.subject || "");
-      if (!subjectMap[normSub]) {
-        subjectMap[normSub] = [];
-      }
-      subjectMap[normSub].push(q);
+    const subjectMap = new Map<string, Question[]>();
+    const topicMap = new Map<string, Map<string, Question[]>>();
+    const examQuestions = [
+      ...independentQuestions,
+      ...allSets.filter(set => [set.exam_id, set.examType]
+        .some(key => key != null && examKeys.has(nameKey(String(key))))).flatMap(set => set.questions)
+    ];
+    const indexed = new Set<string>();
+    for (const question of examQuestions) {
+      if (indexed.has(question.id)) continue;
+      const subject = question.subjectId != null
+        ? subjectIds.get(question.subjectId)
+        : question.subject && (subjectNames.get(nameKey(question.subject)) ?? aliases.get(subjectAlias(question.subject)));
+      if (!subject) continue;
+      indexed.add(question.id);
 
-      if (q.topic) {
-        const normTopic = q.topic.trim();
-        if (!topicMap[normTopic]) {
-          topicMap[normTopic] = [];
-        }
-        topicMap[normTopic].push(q);
+      if (!subjectMap.has(subject)) subjectMap.set(subject, []);
+      subjectMap.get(subject)!.push(question);
+
+      if (question.topic?.trim()) {
+        const topic = nameKey(question.topic);
+        if (!topicMap.has(subject)) topicMap.set(subject, new Map());
+        const subjectTopics = topicMap.get(subject)!;
+        if (!subjectTopics.has(topic)) subjectTopics.set(topic, []);
+        subjectTopics.get(topic)!.push(question);
       }
-    });
+    }
 
     return { subjectMap, topicMap };
-  }, [allPoolQuestions]);
+  }, [allSets, independentQuestions, matchingSubjects, examKeys]);
 
   // Handle Search question by unique ID
   const handleSearchQuestion = (e: React.FormEvent) => {
@@ -795,14 +814,14 @@ export default function PracticeView({
 
   // Handle click on subject/topic
   const handleSelectSubject = (subjectName: string) => {
-    const available = classifiedPool.subjectMap[subjectName]?.length || 0;
+    const available = classifiedPool.subjectMap.get(subjectName)?.length || 0;
     setSelectedSubject(subjectName);
     setSelectedTopic(null);
     setCustomCount(Math.min(10, available > 0 ? available : 1));
   };
 
   const handleSelectTopic = (subjectName: string, topicName: string) => {
-    const available = classifiedPool.topicMap[topicName]?.length || 0;
+    const available = classifiedPool.topicMap.get(subjectName)?.get(nameKey(topicName))?.length || 0;
     setSelectedSubject(subjectName);
     setSelectedTopic(topicName);
     setCustomCount(Math.min(10, available > 0 ? available : 1));
@@ -810,32 +829,22 @@ export default function PracticeView({
 
   // Launch Customized Session
   const handleStartWorkout = () => {
-    let pool: Question[] = [];
-    let titleStr = "";
+    if (selectedPool.length === 0) return;
 
-    if (selectedTopic) {
-      pool = classifiedPool.topicMap[selectedTopic] || [];
-      titleStr = `${selectedSubject} - ${selectedTopic} Topic Practice`;
-    } else if (selectedSubject) {
-      pool = classifiedPool.subjectMap[selectedSubject] || [];
-      titleStr = `${selectedSubject} Branch Subject Practice`;
-    }
-
-    if (pool.length === 0) {
-      alert("There are no questions loaded in this specific category yet. Try adding some questions under this tag in the Admin room!");
-      return;
-    }
+    const title = selectedTopic
+      ? `${selectedSubject} - ${selectedTopic} Topic Practice`
+      : `${selectedSubject} Subject Practice`;
 
     // Shuffle and slice
-    const shuffled = [...pool].sort(() => 0.5 - Math.random());
-    const selectedQuestions = shuffled.slice(0, Math.min(customCount, pool.length));
+    const shuffled = [...selectedPool].sort(() => 0.5 - Math.random());
+    const selectedQuestions = shuffled.slice(0, selectedCount);
 
     // Calculate duration (1.5 mins per question)
     const calculatedDuration = Math.max(1, Math.round(selectedQuestions.length * 1.5));
 
     const workoutSet: QuestionSet = {
       id: `practice-workout-${Date.now()}`,
-      title: titleStr,
+      title,
       examType: examStyle === "mec-ug" ? "mec-ug" : "mec-pg",
       type: "mock-test",
       durationMinutes: calculatedDuration,
@@ -886,39 +895,37 @@ export default function PracticeView({
     }, 8000);
   };
 
-  const selectedPoolSize = useMemo(() => {
-    if (selectedTopic) {
-      return classifiedPool.topicMap[selectedTopic]?.length || 0;
-    }
-    if (selectedSubject) {
-      return classifiedPool.subjectMap[selectedSubject]?.length || 0;
-    }
-    return 0;
-  }, [selectedSubject, selectedTopic, classifiedPool]);
+  const selectedPool = selectedSubject
+    ? (selectedTopic
+        ? classifiedPool.topicMap.get(selectedSubject)?.get(nameKey(selectedTopic))
+        : classifiedPool.subjectMap.get(selectedSubject)) ?? []
+    : [];
+  const selectedPoolSize = selectedPool.length;
+  const selectedCount = Math.min(customCount, selectedPoolSize);
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto px-4 py-6" id="subject-wise-practice-container">
+    <div className="portal-page space-y-6" id="subject-wise-practice-container">
       {/* Premium Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900 border border-slate-800 p-6 rounded-2xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-80 h-80 bg-violet-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-portal-surface border border-portal-border p-6 rounded-2xl relative overflow-hidden">
+        <div className="absolute right-0 top-0 w-80 h-80 bg-portal-brand/5 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-[10px] font-bold uppercase tracking-wider">
-            <Sparkles className="w-3 h-3 text-violet-400" /> Dynamic Question engine
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-portal-brand/10 border border-portal-brand/20 text-portal-brand text-[10px] font-bold uppercase tracking-wider">
+            <Sparkles className="w-3 h-3 text-portal-brand" /> Dynamic Question engine
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight">Subject Wise Practice</h1>
-          <p className="text-xs text-slate-400 max-w-lg leading-relaxed">
+          <h1 className="text-2xl font-black text-portal-text tracking-tight">Subject Wise Practice</h1>
+          <p className="text-xs text-portal-muted max-w-lg leading-relaxed">
             Practice specific chapters and branches. Filter by classification, search by serial ID, or write and submit your own customized clinical boards items!
           </p>
         </div>
 
         {/* Total stats counters */}
-        <div className="relative z-10 flex items-center gap-3 bg-slate-950 p-4 rounded-xl border border-slate-850 shrink-0">
-          <div className="bg-emerald-500/10 p-2.5 rounded-lg border border-emerald-500/20">
-            <FolderOpen className="w-5 h-5 text-emerald-400" />
+        <div className="relative z-10 flex items-center gap-3 bg-portal-inset p-4 rounded-xl border border-portal-border shrink-0">
+          <div className="bg-portal-brand/10 p-2.5 rounded-lg border border-portal-brand/20">
+            <FolderOpen className="w-5 h-5 text-portal-brand" />
           </div>
           <div>
-            <span className="block text-[9px] font-bold text-slate-500 uppercase tracking-wider">Indexed Pool</span>
-            <span className="text-base font-black text-white font-mono block">
+            <span className="block text-[9px] font-bold text-portal-muted uppercase tracking-wider">Indexed Pool</span>
+            <span className="text-base font-black text-portal-text font-mono block">
               {allPoolQuestions.length} MCQ Items
             </span>
           </div>
@@ -926,37 +933,37 @@ export default function PracticeView({
       </div>
 
       {/* Primary Tab Navigation */}
-      <div className="flex border-b border-slate-800 gap-1 select-none">
+      <div className="flex border-b border-portal-border gap-1 select-none">
         <button
           onClick={() => setActiveTab("practice")}
           className={`px-4 py-2 text-xs font-bold transition-all border-b-2 cursor-pointer ${
             activeTab === "practice"
-              ? "border-violet-500 text-white"
-              : "border-transparent text-slate-400 hover:text-slate-200"
+              ? "border-portal-brand text-portal-text"
+              : "border-transparent text-portal-muted hover:text-portal-secondary"
           }`}
         >
           🏋️ Practice Subjects
         </button>
-        <button
+        {/* <button
           onClick={() => setActiveTab("creator")}
           className={`px-4 py-2 text-xs font-bold transition-all border-b-2 cursor-pointer ${
             activeTab === "creator"
-              ? "border-violet-500 text-white"
-              : "border-transparent text-slate-400 hover:text-slate-200"
+              ? "border-portal-brand text-portal-text"
+              : "border-transparent text-portal-muted hover:text-portal-secondary"
           }`}
         >
           ✍️ Student Creator Hub
-        </button>
-        <button
+        </button> */}
+        {/* <button
           onClick={() => setActiveTab("search")}
           className={`px-4 py-2 text-xs font-bold transition-all border-b-2 cursor-pointer ${
             activeTab === "search"
-              ? "border-violet-500 text-white"
-              : "border-transparent text-slate-400 hover:text-slate-200"
+              ? "border-portal-brand text-portal-text"
+              : "border-transparent text-portal-muted hover:text-portal-secondary"
           }`}
         >
           🔍 Search Question by ID
-        </button>
+        </button> */}
       </div>
 
       {activeTab === "practice" && (
@@ -964,12 +971,14 @@ export default function PracticeView({
           {/* Main List */}
           <div className="lg:col-span-2 space-y-4">
             {/* View Selector toggle */}
-            <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-850 justify-between items-center px-3 py-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+            <div className="flex bg-portal-inset p-1 rounded-xl border border-portal-border justify-between items-center px-3 py-2">
+              <span className="text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                 Select Practice Syllabus
               </span>
-              <div className="flex gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
-                {targetExam === "mec-ug" ? (
+              <div className="flex gap-1 bg-portal-surface p-0.5 rounded-lg border border-portal-border">
+                {isSharedPractice ? (
+                  <span className="px-2.5 py-1 text-[10px] font-bold text-portal-brand">Shared Question Bank</span>
+                ) : currentExamStyle === "mec-ug" ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -977,7 +986,7 @@ export default function PracticeView({
                       setSelectedSubject(ugSubjectTab);
                       setSelectedTopic(null);
                     }}
-                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer bg-violet-600 text-white shadow"
+                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
                   >
                     MEC-UG (Integrated)
                   </button>
@@ -989,19 +998,27 @@ export default function PracticeView({
                       setSelectedSubject(null);
                       setSelectedTopic(null);
                     }}
-                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer bg-violet-600 text-white shadow"
+                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
                   >
-                    {targetExam.toUpperCase()} / Clinician Syllabus
+                    {selectedExam?.name || targetExam.toUpperCase()} / Clinician Syllabus
                   </button>
                 )}
               </div>
             </div>
 
-            {examStyle === "mec-ug" ? (
+            {isSharedPractice && (
+              <p className="text-sm text-portal-muted">Showing shared practice questions from subjects without an exam assignment.</p>
+            )}
+
+            {matchingSubjects.length === 0 ? (
+              <p className="bg-portal-surface border border-portal-border rounded-xl p-4 text-sm text-portal-muted">
+                No practice subjects are available for this exam.
+              </p>
+            ) : examStyle === "mec-ug" ? (
               /* MEC-UG specific practice list: Physics, Chemistry, Botany, Zoology, MAT using subject tabs */
               <div className="space-y-4" id="mec-ug-syllabus-view">
                 {/* Subject Tabs in place of PG preclinical/clinical/short */}
-                <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 flex-wrap sm:flex-nowrap gap-1">
+                <div className="flex bg-portal-surface p-1 rounded-xl border border-portal-border flex-wrap sm:flex-nowrap gap-1">
                   {MEC_UG_CLASSIFICATION_DYNAMIC.map(cat => {
                     const weight = MEC_UG_SUBJECT_WEIGHTS_DYNAMIC[cat.subject] || 0;
                     return (
@@ -1009,20 +1026,19 @@ export default function PracticeView({
                         key={cat.subject}
                         onClick={() => {
                           setUgSubjectTab(cat.subject);
-                          setSelectedSubject(cat.subject);
-                          setSelectedTopic(null);
+                          handleSelectSubject(cat.subject);
                         }}
                         className={`flex-1 py-1.5 px-2 text-center rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 min-w-[70px] ${
                           ugSubjectTab === cat.subject
-                            ? "bg-violet-600 text-white shadow-md"
-                            : "text-slate-400 hover:text-slate-200"
+                            ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow-md"
+                            : "text-portal-muted hover:text-portal-secondary"
                         }`}
                       >
                         <div className="flex items-center gap-1">
                           <span>{cat.icon}</span>
                           <span>{cat.subject}</span>
                         </div>
-                        <span className="text-[9px] px-1 py-0.5 rounded bg-slate-950/40 font-mono text-violet-300">
+                        <span className="text-[9px] px-1 py-0.5 rounded bg-portal-inset font-mono text-portal-brand">
                           {weight}M
                         </span>
                       </button>
@@ -1034,36 +1050,35 @@ export default function PracticeView({
                 {(() => {
                   const currentCat = MEC_UG_CLASSIFICATION_DYNAMIC.find(cat => cat.subject === ugSubjectTab) || MEC_UG_CLASSIFICATION_DYNAMIC[0];
                   if (!currentCat) return null;
-                  const subjCount = classifiedPool.subjectMap[currentCat.subject]?.length || 0;
+                  const subjCount = classifiedPool.subjectMap.get(currentCat.subject)?.length || 0;
                   const isSubjectOnlySelected = selectedSubject === currentCat.subject && !selectedTopic;
                   const subjectWeight = MEC_UG_SUBJECT_WEIGHTS_DYNAMIC[currentCat.subject] || 0;
 
                   return (
                     <div className="space-y-4">
                       {/* Active Subject Folder Status */}
-                      <div className="bg-slate-900 border border-slate-800/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="bg-portal-surface border border-portal-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <span className="text-[9px] text-violet-400 font-extrabold tracking-wider uppercase block">MEC-UG Active Subject</span>
-                          <h3 className="text-sm font-black text-white flex items-center gap-1.5 mt-0.5">
+                          <span className="text-[9px] text-portal-brand font-extrabold tracking-wider uppercase block">
+                            {isSharedPractice ? "Active Subject" : "MEC-UG Active Subject"}
+                          </span>
+                          <h3 className="text-sm font-black text-portal-text flex items-center gap-1.5 mt-0.5">
                             <span>{currentCat.icon}</span>
                             <span>{currentCat.subject} Pool</span>
-                            <span className="text-[9px] bg-violet-600/20 text-violet-300 px-2 py-0.5 rounded-full border border-violet-500/30 font-extrabold font-mono ml-1.5">
+                            <span className="text-[9px] bg-portal-brand/20 text-portal-brand px-2 py-0.5 rounded-full border border-portal-brand/30 font-extrabold font-mono ml-1.5">
                               {subjectWeight} Marks Weightage
                             </span>
                           </h3>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-portal-muted mt-0.5">
                             {subjCount} standard and premium MCQs indexed for self-assessment.
                           </p>
                         </div>
                         <button
-                          onClick={() => {
-                            setSelectedSubject(currentCat.subject);
-                            setSelectedTopic(null);
-                          }}
+                          onClick={() => handleSelectSubject(currentCat.subject)}
                           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                             isSubjectOnlySelected
-                              ? "bg-violet-600 text-white shadow ring-1 ring-violet-500"
-                              : "bg-slate-950 hover:bg-slate-850 text-slate-300 border border-slate-800"
+                              ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow ring-1 ring-portal-brand"
+                              : "bg-portal-inset hover:bg-portal-hover text-portal-secondary border border-portal-border"
                           }`}
                         >
                           🎯 Practice Entire Subject
@@ -1073,9 +1088,9 @@ export default function PracticeView({
                       {/* Topics below */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {currentCat.topics.map((top: UGTopic) => {
-                          const topicCount = classifiedPool.topicMap[top.name]?.length || 0;
+                          const topicCount = classifiedPool.topicMap.get(currentCat.subject)?.get(nameKey(top.name))?.length || 0;
                           const isTopicSelected = selectedTopic === top.name;
-                          const topicWeight = MEC_UG_TOPIC_WEIGHTS_DYNAMIC[top.name] || 0;
+                          const topicWeight = top.weight || 0;
 
                           return (
                             <button
@@ -1083,8 +1098,8 @@ export default function PracticeView({
                               onClick={() => handleSelectTopic(currentCat.subject, top.name)}
                               className={`p-4 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer group ${
                                 isTopicSelected
-                                  ? "bg-violet-600/10 border-violet-500 text-white ring-1 ring-violet-500"
-                                  : "bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-750 hover:text-white"
+                                  ? "bg-portal-brand/10 border-portal-brand text-portal-text ring-1 ring-portal-brand"
+                                  : "bg-portal-surface border-portal-border text-portal-muted hover:border-portal-border hover:text-portal-text"
                               }`}
                             >
                               <div className="flex items-center gap-3">
@@ -1092,15 +1107,15 @@ export default function PracticeView({
                                   {top.icon}
                                 </span>
                                 <div>
-                                  <span className="text-xs font-bold leading-snug text-white group-hover:text-violet-300 transition-colors block">
+                                  <span className="text-xs font-bold leading-snug text-portal-text group-hover:text-portal-brand transition-colors block">
                                     {top.name}
                                   </span>
-                                  <span className="text-[9px] text-violet-400/80 font-bold block mt-0.5">
+                                  <span className="text-[9px] text-portal-brand font-bold block mt-0.5">
                                     Weightage: {topicWeight} Marks
                                   </span>
                                 </div>
                               </div>
-                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-850 text-slate-300 font-mono">
+                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-portal-inset border border-portal-border text-portal-secondary font-mono">
                                 {topicCount} MCQs
                               </span>
                             </button>
@@ -1116,15 +1131,15 @@ export default function PracticeView({
               <div className="space-y-4">
                 {/* Dynamic Category Tabs */}
                 {Object.keys(SUBJECTS_CLASSIFICATION_DYNAMIC).length > 0 && (
-                  <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 overflow-x-auto custom-scrollbar">
+                  <div className="flex bg-portal-surface p-1 rounded-xl border border-portal-border overflow-x-auto custom-scrollbar">
                     {Object.keys(SUBJECTS_CLASSIFICATION_DYNAMIC).map(tab => (
                       <button
                         key={tab}
                         onClick={() => setPreclinicalTab(tab)}
                         className={`flex-1 min-w-[100px] py-1.5 px-3 text-center rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
                           preclinicalTab === tab
-                            ? "bg-violet-600 text-white shadow-md"
-                            : "text-slate-400 hover:text-slate-200"
+                            ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow-md"
+                            : "text-portal-muted hover:text-portal-secondary"
                         }`}
                       >
                         {tab}
@@ -1136,7 +1151,7 @@ export default function PracticeView({
                 {/* Grid of subjects */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {(SUBJECTS_CLASSIFICATION_DYNAMIC[preclinicalTab] || []).map((subject: SubjectItem) => {
-                    const count = classifiedPool.subjectMap[subject.name]?.length || 0;
+                    const count = classifiedPool.subjectMap.get(subject.name)?.length || 0;
                     const isSelected = selectedSubject === subject.name;
                     const pgWeight = MEC_PG_SUBJECT_WEIGHTS_DYNAMIC[subject.name] || 0;
 
@@ -1146,8 +1161,8 @@ export default function PracticeView({
                         onClick={() => handleSelectSubject(subject.name)}
                         className={`relative p-4 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between h-28 group ${
                           isSelected
-                            ? "bg-violet-500/15 border-violet-500 text-white ring-1 ring-violet-500"
-                            : "bg-slate-900 hover:bg-slate-800/80 border-slate-800 text-slate-300"
+                            ? "bg-portal-brand/15 border-portal-brand text-portal-text ring-1 ring-portal-brand"
+                            : "bg-portal-surface hover:bg-portal-hover border-portal-border text-portal-secondary"
                         }`}
                       >
                         <div className="flex items-center justify-between w-full">
@@ -1155,20 +1170,20 @@ export default function PracticeView({
                             {subject.icon}
                           </span>
                           <div className="flex flex-col items-end gap-1 font-mono">
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-950 border border-slate-850 text-slate-300">
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-portal-inset border border-portal-border text-portal-secondary">
                               {count} MCQs
                             </span>
-                            <span className="text-[8px] font-black text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1 py-0.2 rounded">
+                            <span className="text-[8px] font-black text-portal-accent bg-portal-accent/10 border border-portal-accent/20 px-1 py-0.2 rounded">
                               {pgWeight} Marks
                             </span>
                           </div>
                         </div>
 
                         <div className="space-y-1">
-                          <h3 className="font-bold text-xs leading-snug group-hover:text-white">
+                          <h3 className="font-bold text-xs leading-snug group-hover:text-portal-text">
                             {subject.name}
                           </h3>
-                          <div className="flex items-center gap-1 text-[9px] text-slate-400 font-medium">
+                          <div className="flex items-center gap-1 text-[9px] text-portal-muted font-medium">
                             <span>Syllabus Workout</span>
                             <ChevronRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                           </div>
@@ -1184,33 +1199,33 @@ export default function PracticeView({
           {/* Config Panel */}
           <div className="lg:col-span-1">
             {selectedSubject ? (
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-5 relative overflow-hidden" id="practice-config-panel">
-                <div className="absolute right-0 top-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
+              <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-5 relative overflow-hidden" id="practice-config-panel">
+                <div className="absolute right-0 top-0 w-24 h-24 bg-portal-brand/5 rounded-full blur-2xl pointer-events-none" />
                 
-                <div className="space-y-1.5 border-b border-slate-800 pb-4">
-                  <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider block">Target Configuration</span>
-                  <h2 className="text-base font-extrabold text-white leading-tight">
+                <div className="space-y-1.5 border-b border-portal-border pb-4">
+                  <span className="text-[9px] text-portal-brand font-bold uppercase tracking-wider block">Target Configuration</span>
+                  <h2 className="text-base font-extrabold text-portal-text leading-tight">
                     {selectedTopic ? `${selectedTopic}` : `${selectedSubject}`}
                   </h2>
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase block">
+                  <span className="text-[10px] text-portal-muted font-semibold uppercase block">
                     {selectedTopic ? `${selectedSubject} Branch` : "Whole Subject Pool"}
                   </span>
                 </div>
 
                 {/* Count Selector */}
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                     Number of Questions
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
-                    {[5, 10, 20, Math.min(50, selectedPoolSize)].filter((v, i, self) => self.indexOf(v) === i && v <= selectedPoolSize).map((count) => (
+                    {[5, 10, 20, Math.min(50, selectedPoolSize)].filter((v, i, self) => v > 0 && self.indexOf(v) === i && v <= selectedPoolSize).map((count) => (
                       <button
                         key={count}
                         onClick={() => setCustomCount(count)}
                         className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                          customCount === count
-                            ? "bg-violet-600 text-white"
-                            : "bg-slate-950 text-slate-400 border border-slate-850 hover:text-slate-200"
+                          selectedCount === count
+                            ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand"
+                            : "bg-portal-inset text-portal-muted border border-portal-border hover:text-portal-secondary"
                         }`}
                       >
                         {count}
@@ -1220,16 +1235,17 @@ export default function PracticeView({
                   
                   {/* Custom input slider */}
                   <div className="pt-2">
-                    <div className="flex justify-between text-[10px] text-slate-500 font-semibold">
+                    <div className="flex justify-between text-[10px] text-portal-muted font-semibold">
                       <span>Range: 1</span>
-                      <span>Selected: {customCount} MCQ</span>
+                      <span>Selected: {selectedCount} MCQ</span>
                       <span>Max Available: {selectedPoolSize}</span>
                     </div>
                     <input
                       type="range"
                       min="1"
                       max={selectedPoolSize > 0 ? selectedPoolSize : 1}
-                      value={customCount}
+                      value={selectedCount || 1}
+                      disabled={selectedPoolSize === 0}
                       onChange={(e) => setCustomCount(parseInt(e.target.value) || 1)}
                       className="w-full accent-violet-500 mt-1 cursor-pointer h-1.5 bg-transparent rounded-lg appearance-none"
                     />
@@ -1238,7 +1254,7 @@ export default function PracticeView({
 
                 {/* Mode Selector */}
                 <div className="space-y-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                     Select Practice Mode
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -1246,13 +1262,13 @@ export default function PracticeView({
                       onClick={() => setCustomMode("tutor")}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                         customMode === "tutor"
-                          ? "bg-amber-500/10 border-amber-500 text-amber-400"
-                          : "bg-slate-950 border-slate-850 text-slate-400 hover:text-slate-200"
+                          ? "bg-portal-accent/10 border-portal-accent text-portal-accent"
+                          : "bg-portal-inset border-portal-border text-portal-muted hover:text-portal-secondary"
                       }`}
                     >
-                      <BookOpen className="w-4 h-4 mb-2 text-amber-500 shrink-0" />
+                      <BookOpen className="w-4 h-4 mb-2 text-portal-accent shrink-0" />
                       <span className="font-bold text-xs block">Tutor Mode</span>
-                      <span className="text-[9px] text-slate-400 mt-1 leading-normal">
+                      <span className="text-[9px] text-portal-muted mt-1 leading-normal">
                         Immediate explanation feedback after each question.
                       </span>
                     </button>
@@ -1261,13 +1277,13 @@ export default function PracticeView({
                       onClick={() => setCustomMode("timed")}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                         customMode === "timed"
-                          ? "bg-emerald-500/10 border-emerald-500 text-emerald-400"
-                          : "bg-slate-950 border-slate-850 text-slate-400 hover:text-slate-200"
+                          ? "bg-portal-brand/10 border-portal-brand text-portal-brand"
+                          : "bg-portal-inset border-portal-border text-portal-muted hover:text-portal-secondary"
                       }`}
                     >
-                      <Clock className="w-4 h-4 mb-2 text-emerald-500 shrink-0" />
+                      <Clock className="w-4 h-4 mb-2 text-portal-brand shrink-0" />
                       <span className="font-bold text-xs block">Timed Mode</span>
-                      <span className="text-[9px] text-slate-400 mt-1 leading-normal">
+                      <span className="text-[9px] text-portal-muted mt-1 leading-normal">
                         Simulate rigorous board conditions under strict clock limit.
                       </span>
                     </button>
@@ -1278,20 +1294,20 @@ export default function PracticeView({
                 <button
                   onClick={handleStartWorkout}
                   disabled={selectedPoolSize === 0}
-                  className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-45 text-white font-extrabold text-xs py-3.5 px-4 rounded-xl transition-all shadow-lg hover:shadow-violet-600/15 flex items-center justify-center gap-2 cursor-pointer group"
+                  className="w-full portal-primary-button disabled:opacity-45 font-extrabold text-xs py-3.5 px-4 rounded-xl transition-all shadow-lg hover:shadow-violet-600/15 flex items-center justify-center gap-2 cursor-pointer group"
                 >
                   <Play className="w-3.5 h-3.5 fill-white group-hover:translate-x-0.5 transition-transform" /> 
                   {selectedPoolSize === 0 ? "No questions available" : "Start Practice Session"}
                 </button>
               </div>
             ) : (
-              <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl text-center space-y-4" id="practice-empty-config">
-                <div className="bg-slate-950 w-12 h-12 rounded-xl border border-slate-800 flex items-center justify-center mx-auto text-slate-400">
-                  <Sliders className="w-5 h-5 text-violet-400" />
+              <div className="bg-portal-surface border border-portal-border p-8 rounded-2xl text-center space-y-4" id="practice-empty-config">
+                <div className="bg-portal-inset w-12 h-12 rounded-xl border border-portal-border flex items-center justify-center mx-auto text-portal-muted">
+                  <Sliders className="w-5 h-5 text-portal-brand" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-bold text-white text-xs">Configure Workout</h3>
-                  <p className="text-[11px] text-slate-400 leading-normal text-center">
+                  <h3 className="font-bold text-portal-text text-xs">Configure Workout</h3>
+                  <p className="text-[11px] text-portal-muted leading-normal text-center">
                     Tap on any subject branch or topic on the left to configure custom size and start practice.
                   </p>
                 </div>
@@ -1303,19 +1319,19 @@ export default function PracticeView({
 
       {/* Student Creator Hub tab */}
       {activeTab === "creator" && (
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-6">
-          <div className="space-y-1 border-b border-slate-800 pb-4">
-            <h2 className="text-lg font-black text-white flex items-center gap-2">
+        <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-6">
+          <div className="space-y-1 border-b border-portal-border pb-4">
+            <h2 className="text-lg font-black text-portal-text flex items-center gap-2">
               🚀 Student Editorial Board - Question Builder Portal
             </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-portal-muted leading-relaxed">
               Design your own premium mock exam questions using the Google Docs-style rich text formatting editor! Your submission is saved to the review queue, where administrators can proofread, format-check, and officially merge into the question pool chronologically.
             </p>
           </div>
 
           {formSuccessMessage && (
-            <div className="bg-emerald-500/15 border border-emerald-500/30 p-4 rounded-xl text-emerald-400 text-xs flex items-start gap-2.5">
-              <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
+            <div className="bg-portal-brand/15 border border-portal-brand/30 p-4 rounded-xl text-portal-brand text-xs flex items-start gap-2.5">
+              <CheckCircle2 className="w-5 h-5 shrink-0 text-portal-brand" />
               <div>
                 <p className="font-bold">Submission Confirmed!</p>
                 <p className="leading-relaxed mt-0.5">{formSuccessMessage}</p>
@@ -1324,18 +1340,18 @@ export default function PracticeView({
           )}
 
           {/* Sub-tab Navigation */}
-          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-850 justify-between items-center px-3 py-1.5 mb-2 select-none flex-wrap gap-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+          <div className="flex bg-portal-inset p-1 rounded-xl border border-portal-border justify-between items-center px-3 py-1.5 mb-2 select-none flex-wrap gap-2">
+            <span className="text-[10px] font-bold text-portal-muted uppercase tracking-wider">
               Drafting Workspace Mode
             </span>
-            <div className="flex gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 flex-wrap">
+            <div className="flex gap-1 bg-portal-surface p-0.5 rounded-lg border border-portal-border flex-wrap">
               <button
                 type="button"
                 onClick={() => setCreatorMode("interactive")}
                 className={`px-3 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer ${
                   creatorMode === "interactive"
-                    ? "bg-violet-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
+                    : "text-portal-muted hover:text-portal-secondary"
                 }`}
               >
                 ✍️ Write Interactively
@@ -1345,8 +1361,8 @@ export default function PracticeView({
                 onClick={() => setCreatorMode("bulk")}
                 className={`px-3 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer ${
                   creatorMode === "bulk"
-                    ? "bg-violet-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
+                    : "text-portal-muted hover:text-portal-secondary"
                 }`}
               >
                 📥 Bulk CSV Upload
@@ -1356,8 +1372,8 @@ export default function PracticeView({
                 onClick={() => setCreatorMode("custom-set")}
                 className={`px-3 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer ${
                   creatorMode === "custom-set"
-                    ? "bg-violet-600 text-white shadow"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
+                    : "text-portal-muted hover:text-portal-secondary"
                 }`}
               >
                 🛠️ Build Custom Set
@@ -1369,13 +1385,13 @@ export default function PracticeView({
             <form onSubmit={handleAddUserDraft} className="space-y-5">
               <div className={`grid grid-cols-1 ${targetExam === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                     Syllabus Subject Tag
                   </label>
                   <select
                     value={draftSubject}
                     onChange={(e) => setDraftSubject(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand"
                   >
                     {creatorSubjects.map((sub) => (
                       <option key={sub} value={sub}>{sub}</option>
@@ -1385,13 +1401,13 @@ export default function PracticeView({
 
                 {targetExam === "mec-ug" && (
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Topic Tag (MEC-UG chapter)
                     </label>
                     <select
                       value={draftTopic}
                       onChange={(e) => setDraftTopic(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                      className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand"
                     >
                       {dynamicTopics.map(topic => (
                         <option key={topic} value={topic}>{topic}</option>
@@ -1403,7 +1419,7 @@ export default function PracticeView({
 
               {/* Question Rich editor */}
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                   Question Text (Supports Rich Table, Diagram, and Process Flowcharts)
                 </label>
                 <RichTextEditor 
@@ -1415,13 +1431,13 @@ export default function PracticeView({
 
               {/* Options Input Block */}
               <div className="space-y-3">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                   Four MCQ Answer Options
                 </label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {draftOptions.map((opt, idx) => (
-                    <div key={idx} className="flex items-center gap-2 bg-slate-950 border border-slate-850 p-2 rounded-xl">
-                      <span className="w-5 h-5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-400 flex items-center justify-center select-none">
+                    <div key={idx} className="flex items-center gap-2 bg-portal-inset border border-portal-border p-2 rounded-xl">
+                      <span className="w-5 h-5 rounded-full bg-portal-surface border border-portal-border text-[10px] font-bold text-portal-muted flex items-center justify-center select-none">
                         {String.fromCharCode(65 + idx)}
                       </span>
                       <input
@@ -1433,7 +1449,7 @@ export default function PracticeView({
                           setDraftOptions(copy);
                         }}
                         placeholder={`Option ${String.fromCharCode(65 + idx)} text`}
-                        className="bg-transparent flex-1 focus:outline-none text-xs text-white placeholder-slate-600"
+                        className="bg-transparent flex-1 focus:outline-none text-xs text-portal-text placeholder:text-portal-muted"
                       />
                       <input
                         type="radio"
@@ -1450,7 +1466,7 @@ export default function PracticeView({
 
               {/* Explanation Rich Editor */}
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                   Detailed Medical Explanation & Rationales (Supports Tables and diagrams)
                 </label>
                 <RichTextEditor 
@@ -1462,7 +1478,7 @@ export default function PracticeView({
 
               <button
                 type="submit"
-                className="w-full bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs py-3.5 px-4 rounded-xl transition-all shadow-lg hover:shadow-violet-600/15 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full portal-primary-button font-extrabold text-xs py-3.5 px-4 rounded-xl transition-all shadow-lg hover:shadow-violet-600/15 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4" /> Submit Proposed MCQ for Editorial Board Review
               </button>
@@ -1473,13 +1489,13 @@ export default function PracticeView({
             <div className="space-y-5">
               <div className={`grid grid-cols-1 ${targetExam === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                     Target Subject Tag
                   </label>
                   <select
                     value={bulkSubject}
                     onChange={(e) => setBulkSubject(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand"
                   >
                     {creatorSubjects.map((sub) => (
                       <option key={sub} value={sub}>{sub}</option>
@@ -1489,13 +1505,13 @@ export default function PracticeView({
 
                 {targetExam === "mec-ug" && (
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Target Topic Tag (MEC-UG chapter)
                     </label>
                     <select
                       value={bulkTopic}
                       onChange={(e) => setBulkTopic(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500"
+                      className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand"
                     >
                       {dynamicBulkTopics.map(topic => (
                         <option key={topic} value={topic}>{topic}</option>
@@ -1506,7 +1522,7 @@ export default function PracticeView({
               </div>
 
               {/* Drag-and-drop / select block */}
-              <div className="border-2 border-dashed border-slate-800 rounded-2xl p-8 text-center hover:border-slate-700 transition-all bg-slate-950/20 relative group">
+              <div className="border-2 border-dashed border-portal-border rounded-2xl p-8 text-center hover:border-portal-border transition-all bg-portal-inset relative group">
                 <input
                   type="file"
                   accept=".csv,.txt"
@@ -1514,29 +1530,29 @@ export default function PracticeView({
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   title="Select CSV sheet for bulk MCQs"
                 />
-                <FileSpreadsheet className="w-10 h-10 mx-auto mb-3 text-violet-400 group-hover:scale-110 transition-transform" />
-                <p className="text-xs font-bold text-white mb-1">Drag & drop your CSV file here, or click to browse</p>
-                <p className="text-[10px] text-slate-500 max-w-md mx-auto leading-relaxed">
-                  Row order format should be: <span className="text-violet-400 font-mono">Question Text, Option A, Option B, Option C, Option D, Correct Option (Index 0-3 or A-D), Explanation</span>
+                <FileSpreadsheet className="w-10 h-10 mx-auto mb-3 text-portal-brand group-hover:scale-110 transition-transform" />
+                <p className="text-xs font-bold text-portal-text mb-1">Drag & drop your CSV file here, or click to browse</p>
+                <p className="text-[10px] text-portal-muted max-w-md mx-auto leading-relaxed">
+                  Row order format should be: <span className="text-portal-brand font-mono">Question Text, Option A, Option B, Option C, Option D, Correct Option (Index 0-3 or A-D), Explanation</span>
                 </p>
               </div>
 
               {bulkFileError && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+                <div className="p-3 bg-portal-danger/10 border border-portal-danger/20 text-portal-danger text-xs rounded-xl">
                   <span>⚠️ {bulkFileError}</span>
                 </div>
               )}
 
               {bulkParsedQuestions.length > 0 && (
-                <div className="space-y-4 bg-slate-950/40 p-5 rounded-2xl border border-slate-800/80">
-                  <div className="flex items-center justify-between border-b border-slate-800/60 pb-3">
+                <div className="space-y-4 bg-portal-inset p-5 rounded-2xl border border-portal-border">
+                  <div className="flex items-center justify-between border-b border-portal-border pb-3">
                     <div>
-                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <Check className="w-4 h-4 text-emerald-400" /> Extracted MCQs List
+                      <h4 className="text-xs font-bold text-portal-text flex items-center gap-1.5">
+                        <Check className="w-4 h-4 text-portal-brand" /> Extracted MCQs List
                       </h4>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Parsed {bulkParsedQuestions.length} MCQs successfully. Ready for operations.</p>
+                      <p className="text-[10px] text-portal-muted mt-0.5">Parsed {bulkParsedQuestions.length} MCQs successfully. Ready for operations.</p>
                     </div>
-                    <span className="text-[10px] font-black bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full font-mono">
+                    <span className="text-[10px] font-black bg-portal-brand/15 text-portal-brand border border-portal-brand/20 px-2.5 py-1 rounded-full font-mono">
                       {bulkParsedQuestions.length} Questions Selected
                     </span>
                   </div>
@@ -1544,18 +1560,18 @@ export default function PracticeView({
                   {/* Live Preview List */}
                   <div className="max-h-52 overflow-y-auto space-y-3 pr-1 text-left">
                     {bulkParsedQuestions.map((q, idx) => (
-                      <div key={idx} className="bg-slate-950 border border-slate-850 p-3 rounded-xl space-y-2">
-                        <p className="text-xs font-semibold text-slate-200">
-                          <span className="text-violet-400">Q{idx + 1}:</span> {q.questionText}
+                      <div key={idx} className="bg-portal-inset border border-portal-border p-3 rounded-xl space-y-2">
+                        <p className="text-xs font-semibold text-portal-secondary">
+                          <span className="text-portal-brand">Q{idx + 1}:</span> {q.questionText}
                         </p>
-                        <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-400 pl-4 font-mono">
+                        <div className="grid grid-cols-2 gap-1.5 text-[10px] text-portal-muted pl-4 font-mono">
                           <div>A) {q.options[0]}</div>
                           <div>B) {q.options[1]}</div>
                           <div>C) {q.options[2]}</div>
                           <div>D) {q.options[3]}</div>
                         </div>
-                        <div className="text-[10px] text-slate-500 flex items-center gap-2 border-t border-slate-900 pt-1.5 font-mono">
-                          <span className="text-emerald-400 font-bold">✓ Correct: Option {String.fromCharCode(65 + q.correctOptionIndex)}</span>
+                        <div className="text-[10px] text-portal-muted flex items-center gap-2 border-t border-portal-border pt-1.5 font-mono">
+                          <span className="text-portal-brand font-bold">✓ Correct: Option {String.fromCharCode(65 + q.correctOptionIndex)}</span>
                           <span>• Explanation: {q.explanation}</span>
                         </div>
                       </div>
@@ -1567,7 +1583,7 @@ export default function PracticeView({
                     <button
                       type="button"
                       onClick={practiceBulkQuestions}
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs py-3 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="portal-primary-button font-extrabold text-xs py-3 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-white" /> Start Practice with {bulkParsedQuestions.length} MCQs Now
                     </button>
@@ -1575,7 +1591,7 @@ export default function PracticeView({
                     <button
                       type="button"
                       onClick={submitBulkToReview}
-                      className="bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs py-3 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="portal-primary-button font-extrabold text-xs py-3 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <PlusCircle className="w-3.5 h-3.5" /> Bulk Submit Proposed MCQs for Review
                     </button>
@@ -1588,19 +1604,19 @@ export default function PracticeView({
           {creatorMode === "custom-set" && (
             <div className="space-y-6 text-left">
               {/* Complete Set Import/Export Portal */}
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
+              <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-4">
                 <div className="flex justify-between items-center flex-wrap gap-2">
                   <div>
-                    <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                      <FileSpreadsheet className="w-4 h-4 text-violet-400" /> Share & Import Complete Custom Sets
+                    <h4 className="text-xs font-black text-portal-text flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-4 h-4 text-portal-brand" /> Share & Import Complete Custom Sets
                     </h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Quickly upload an entire pre-configured JSON set, or export your current progress as a shareable file.</p>
+                    <p className="text-[10px] text-portal-muted mt-0.5">Quickly upload an entire pre-configured JSON set, or export your current progress as a shareable file.</p>
                   </div>
                 </div>
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Import Button */}
-                  <div className="relative border border-dashed border-slate-800 rounded-xl p-4 bg-slate-950/40 text-center hover:border-violet-500/50 transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer">
+                  <div className="relative border border-dashed border-portal-border rounded-xl p-4 bg-portal-inset text-center hover:border-portal-brand/50 transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer">
                     <input
                       type="file"
                       accept=".json"
@@ -1608,31 +1624,31 @@ export default function PracticeView({
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       title="Upload a custom set JSON file"
                     />
-                    <Upload className="w-5 h-5 text-violet-400" />
-                    <p className="text-[11px] font-bold text-white">Upload Complete Set File (.json)</p>
-                    <p className="text-[9px] text-slate-500">Restore or import a previously exported exam set instantly</p>
+                    <Upload className="w-5 h-5 text-portal-brand" />
+                    <p className="text-[11px] font-bold text-portal-text">Upload Complete Set File (.json)</p>
+                    <p className="text-[9px] text-portal-muted">Restore or import a previously exported exam set instantly</p>
                   </div>
 
                   {/* Export Button */}
                   <button
                     type="button"
                     onClick={handleExportDraftSet}
-                    className="border border-slate-800 hover:border-emerald-500/30 rounded-xl p-4 bg-slate-950/40 hover:bg-slate-950 text-center transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                    className="border border-portal-border hover:border-portal-brand/30 rounded-xl p-4 bg-portal-inset hover:bg-portal-hover text-center transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer"
                     title="Download your currently constructed set as a JSON file"
                   >
-                    <Share className="w-5 h-5 text-emerald-400" />
-                    <p className="text-[11px] font-bold text-white">Export Current Draft Set (.json)</p>
-                    <p className="text-[9px] text-slate-500">Download your constructed questions to share with peers</p>
+                    <Share className="w-5 h-5 text-portal-brand" />
+                    <p className="text-[11px] font-bold text-portal-text">Export Current Draft Set (.json)</p>
+                    <p className="text-[9px] text-portal-muted">Download your constructed questions to share with peers</p>
                   </button>
                 </div>
               </div>
 
               {/* Set Settings Card */}
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                <span className="text-[10px] text-violet-400 font-extrabold uppercase tracking-wider block font-sans">Custom Set Configuration</span>
+              <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-4">
+                <span className="text-[10px] text-portal-brand font-extrabold uppercase tracking-wider block font-sans">Custom Set Configuration</span>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Custom Set Title
                     </label>
                     <input
@@ -1640,17 +1656,17 @@ export default function PracticeView({
                       value={customSetName}
                       onChange={(e) => setCustomSetName(e.target.value)}
                       placeholder="e.g., General Speed Run"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium"
+                      className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-medium"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Exam Type Target
                     </label>
                     <select
                       value={customSetExamType}
                       onChange={(e) => setCustomSetExamType(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 cursor-pointer"
+                      className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand cursor-pointer"
                     >
                       <option value="mec-ug">MEC-UG (Common Entrance)</option>
                       <option value="mec-pg">MEC-PG (Post-Graduate)</option>
@@ -1660,7 +1676,7 @@ export default function PracticeView({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Set Duration (Minutes)
                     </label>
                     <input
@@ -1668,20 +1684,20 @@ export default function PracticeView({
                       value={customSetDuration}
                       onChange={(e) => setCustomSetDuration(e.target.value)}
                       placeholder="e.g., 60"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium"
+                      className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-medium"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Add Questions Control Board */}
-              <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                <div className="flex justify-between items-center border-b border-slate-850 pb-3 flex-wrap gap-2">
-                  <span className="text-[10px] text-violet-400 font-extrabold uppercase tracking-wider block">Add MCQs to Draft Set</span>
+              <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-4">
+                <div className="flex justify-between items-center border-b border-portal-border pb-3 flex-wrap gap-2">
+                  <span className="text-[10px] text-portal-brand font-extrabold uppercase tracking-wider block">Add MCQs to Draft Set</span>
                   <button
                     type="button"
                     onClick={() => setCustomSetShowPaste(!customSetShowPaste)}
-                    className="text-[10px] font-extrabold bg-slate-800 hover:bg-slate-750 text-slate-200 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                    className="text-[10px] font-extrabold bg-portal-surface hover:bg-portal-hover text-portal-secondary px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <span>{customSetShowPaste ? "✍️ Switch to Manual Form" : "📋 Paste Excel / Upload CSV"}</span>
                   </button>
@@ -1692,10 +1708,10 @@ export default function PracticeView({
                     {/* Excel Paste area */}
                     <div className="space-y-2">
                       <div className="flex justify-between flex-wrap gap-2">
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                           Paste Excel/Spreadsheet Table Rows (Tab-Separated)
                         </label>
-                        <span className="text-[9px] text-slate-500 font-mono">
+                        <span className="text-[9px] text-portal-muted font-mono">
                           Format: Question | OptA | OptB | OptC | OptD | Correct Index (0-3 / A-D) | Explanation
                         </span>
                       </div>
@@ -1703,7 +1719,7 @@ export default function PracticeView({
                         value={customSetPasteText}
                         onChange={(e) => setCustomSetPasteText(e.target.value)}
                         placeholder="Paste copied Excel/Sheets rows directly here..."
-                        className="w-full h-32 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-violet-500 font-mono"
+                        className="w-full h-32 bg-portal-inset border border-portal-border rounded-xl p-3 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-mono"
                       />
                       <button
                         type="button"
@@ -1711,28 +1727,28 @@ export default function PracticeView({
                           parseCustomSetExcelText(customSetPasteText);
                           setCustomSetPasteText("");
                         }}
-                        className="bg-violet-600 hover:bg-violet-500 text-white font-bold text-[11px] px-4 py-2 rounded-lg cursor-pointer transition-colors"
+                        className="portal-primary-button font-bold text-[11px] px-4 py-2 rounded-lg cursor-pointer transition-colors"
                       >
                         Parse & Append Clipboard Rows
                       </button>
                     </div>
 
                     <div className="relative flex items-center justify-center py-2">
-                      <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-slate-800" /></div>
-                      <span className="relative bg-slate-900 px-3 text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">OR</span>
+                      <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-portal-border" /></div>
+                      <span className="relative bg-portal-surface px-3 text-[10px] font-extrabold text-portal-muted uppercase tracking-widest">OR</span>
                     </div>
 
                     {/* CSV upload inside Custom Set */}
-                    <div className="border border-dashed border-slate-800 rounded-xl p-6 text-center hover:border-slate-750 transition-all bg-slate-950/20 relative group">
+                    <div className="border border-dashed border-portal-border rounded-xl p-6 text-center hover:border-portal-border transition-all bg-portal-inset relative group">
                       <input
                         type="file"
                         accept=".csv,.txt"
                         onChange={handleCustomSetCSVUpload}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
-                      <FileSpreadsheet className="w-8 h-8 mx-auto mb-2 text-violet-400" />
-                      <p className="text-xs font-bold text-white mb-0.5">Upload a CSV or TSV File</p>
-                      <p className="text-[9px] text-slate-500 font-mono">Same columns order: Question, Option A, B, C, D, Key (0-3), Explanation</p>
+                      <FileSpreadsheet className="w-8 h-8 mx-auto mb-2 text-portal-brand" />
+                      <p className="text-xs font-bold text-portal-text mb-0.5">Upload a CSV or TSV File</p>
+                      <p className="text-[9px] text-portal-muted font-mono">Same columns order: Question, Option A, B, C, D, Key (0-3), Explanation</p>
                     </div>
                   </div>
                 ) : (
@@ -1740,13 +1756,13 @@ export default function PracticeView({
                   <form onSubmit={handleAddManualCustomQuestion} className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                        <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-1.5">
                           Question Subject Pool
                         </label>
                         <select
                           value={customSetManualSubject}
                           onChange={(e) => setCustomSetManualSubject(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white focus:outline-none focus:border-violet-500 cursor-pointer"
+                          className="w-full bg-portal-inset border border-portal-border rounded-lg p-2 text-xs text-portal-text focus:outline-none focus:border-portal-brand cursor-pointer"
                         >
                           {creatorSubjects.map((sub) => (
                             <option key={sub} value={sub}>{sub}</option>
@@ -1754,7 +1770,7 @@ export default function PracticeView({
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                        <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-1.5">
                           Question Topic Tag
                         </label>
                         <input
@@ -1762,13 +1778,13 @@ export default function PracticeView({
                           value={customSetManualTopic}
                           onChange={(e) => setCustomSetManualTopic(e.target.value)}
                           placeholder="e.g., Osteology Basics"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium"
+                          className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-medium"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                      <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                         MCQ Stem / Question Text
                       </label>
                       <input
@@ -1776,18 +1792,18 @@ export default function PracticeView({
                         value={customSetManualText}
                         onChange={(e) => setCustomSetManualText(e.target.value)}
                         placeholder="Enter the question stem here..."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium"
+                        className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-medium"
                       />
                     </div>
 
                     <div className="space-y-2">
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider">
                         Designated Distractors & Option Answers (Select key radio)
                       </label>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {customSetManualOptions.map((opt, idx) => (
-                          <div key={idx} className="flex items-center gap-3 bg-slate-950 border border-slate-850 px-3 py-2 rounded-xl focus-within:border-violet-500/50 transition-all">
-                            <span className="text-xs font-black text-slate-400 font-mono">{String.fromCharCode(65 + idx)}</span>
+                          <div key={idx} className="flex items-center gap-3 bg-portal-inset border border-portal-border px-3 py-2 rounded-xl focus-within:border-portal-brand/50 transition-all">
+                            <span className="text-xs font-black text-portal-muted font-mono">{String.fromCharCode(65 + idx)}</span>
                             <input
                               type="text"
                               value={opt}
@@ -1797,7 +1813,7 @@ export default function PracticeView({
                                 setCustomSetManualOptions(copy);
                               }}
                               placeholder={`Option ${String.fromCharCode(65 + idx)} text`}
-                              className="bg-transparent flex-1 focus:outline-none text-xs text-white placeholder-slate-600 font-medium"
+                              className="bg-transparent flex-1 focus:outline-none text-xs text-portal-text placeholder:text-portal-muted font-medium"
                             />
                             <input
                               type="radio"
@@ -1813,20 +1829,20 @@ export default function PracticeView({
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                      <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                         Rationales / Detailed Medical Explanation
                       </label>
                       <textarea
                         value={customSetManualExplanation}
                         onChange={(e) => setCustomSetManualExplanation(e.target.value)}
                         placeholder="Provide deep clinical explanation..."
-                        className="w-full h-20 bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium"
+                        className="w-full h-20 bg-portal-inset border border-portal-border rounded-lg p-2.5 text-xs text-portal-text focus:outline-none focus:border-portal-brand font-medium"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-[11px] px-4 py-2.5 rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
+                      className="portal-primary-button font-extrabold text-[11px] px-4 py-2.5 rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
                     >
                       <PlusCircle className="w-3.5 h-3.5" /> Append MCQ to Custom Set List
                     </button>
@@ -1836,18 +1852,18 @@ export default function PracticeView({
 
               {/* Questions Preview Board */}
               {customSetQuestions.length > 0 && (
-                <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl space-y-4">
-                  <div className="flex justify-between items-center border-b border-slate-850 pb-2.5 flex-wrap gap-2">
+                <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-4">
+                  <div className="flex justify-between items-center border-b border-portal-border pb-2.5 flex-wrap gap-2">
                     <div>
-                      <h4 className="text-xs font-black text-white flex items-center gap-1.5">
-                        <Check className="w-4 h-4 text-emerald-400" /> Set Preview ({customSetQuestions.length} Questions)
+                      <h4 className="text-xs font-black text-portal-text flex items-center gap-1.5">
+                        <Check className="w-4 h-4 text-portal-brand" /> Set Preview ({customSetQuestions.length} Questions)
                       </h4>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Verify your questions list before compilation.</p>
+                      <p className="text-[10px] text-portal-muted mt-0.5">Verify your questions list before compilation.</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCustomSetQuestions([])}
-                      className="text-[10px] font-bold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+                      className="text-[10px] font-bold text-portal-danger hover:text-portal-danger transition-colors cursor-pointer"
                     >
                       Clear All Questions
                     </button>
@@ -1855,27 +1871,27 @@ export default function PracticeView({
 
                   <div className="max-h-56 overflow-y-auto space-y-3 pr-1 text-left">
                     {customSetQuestions.map((q, idx) => (
-                      <div key={q.id} className="bg-slate-950 border border-slate-850 p-3.5 rounded-xl space-y-2 relative">
+                      <div key={q.id} className="bg-portal-inset border border-portal-border p-3.5 rounded-xl space-y-2 relative">
                         <button
                           type="button"
                           onClick={() => {
                             setCustomSetQuestions(customSetQuestions.filter((_, qIdx) => qIdx !== idx));
                           }}
-                          className="absolute right-3 top-3 text-[10px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
+                          className="absolute right-3 top-3 text-[10px] font-bold text-portal-danger hover:text-portal-danger cursor-pointer"
                         >
                           Remove
                         </button>
-                        <p className="text-xs font-bold text-slate-200 pr-12">
-                          <span className="text-violet-400">Q{idx + 1}:</span> {q.questionText}
+                        <p className="text-xs font-bold text-portal-secondary pr-12">
+                          <span className="text-portal-brand">Q{idx + 1}:</span> {q.questionText}
                         </p>
-                        <div className="grid grid-cols-2 gap-1 px-4 text-[10px] text-slate-400 font-mono">
+                        <div className="grid grid-cols-2 gap-1 px-4 text-[10px] text-portal-muted font-mono">
                           <div>A) {q.options[0]}</div>
                           <div>B) {q.options[1]}</div>
                           <div>C) {q.options[2]}</div>
                           <div>D) {q.options[3]}</div>
                         </div>
-                        <div className="text-[10px] text-slate-500 flex items-center gap-2.5 border-t border-slate-900 pt-1.5 font-mono">
-                          <span className="text-emerald-400 font-bold">Key Option: {String.fromCharCode(65 + q.correctOptionIndex)}</span>
+                        <div className="text-[10px] text-portal-muted flex items-center gap-2.5 border-t border-portal-border pt-1.5 font-mono">
+                          <span className="text-portal-brand font-bold">Key Option: {String.fromCharCode(65 + q.correctOptionIndex)}</span>
                           <span>• Explanation: {q.explanation}</span>
                         </div>
                       </div>
@@ -1886,7 +1902,7 @@ export default function PracticeView({
                   <button
                     type="button"
                     onClick={handleSaveCustomSet}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs py-3.5 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full portal-primary-button font-black text-xs py-3.5 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                   >
                     💾 Create & Save Custom Set
                   </button>
@@ -1899,52 +1915,52 @@ export default function PracticeView({
 
       {/* Search Question by ID tab */}
       {activeTab === "search" && (
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-6">
+        <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-6">
           <div className="space-y-1">
-            <h2 className="text-lg font-black text-white flex items-center gap-2">
+            <h2 className="text-lg font-black text-portal-text flex items-center gap-2">
               🔍 Serial Question Explorer
             </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-portal-muted leading-relaxed">
               Find any item within the entire integrated Nepali Medical syllabus instantly by querying its chronological unique serial ID.
             </p>
           </div>
 
           <form onSubmit={handleSearchQuestion} className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
+              <Search className="absolute left-3 top-2.5 w-4 h-4 text-portal-muted" />
               <input
                 type="text"
                 placeholder="Type unique ID e.g. MECUG-2501 or MECPG-1001..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 pl-10 pr-4 text-xs text-white focus:outline-none focus:border-violet-500"
+                className="w-full bg-portal-inset border border-portal-border rounded-xl py-2.5 pl-10 pr-4 text-xs text-portal-text focus:outline-none focus:border-portal-brand"
               />
             </div>
             <button
               type="submit"
-              className="bg-violet-600 hover:bg-violet-500 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="portal-primary-button px-5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Search
             </button>
           </form>
 
           {searchFeedback && (
-            <p className="text-xs text-amber-400 font-semibold">{searchFeedback}</p>
+            <p className="text-xs text-portal-accent font-semibold">{searchFeedback}</p>
           )}
 
           {searchResult && (
-            <div className="bg-slate-950 border border-slate-850 p-5 rounded-xl space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between border-b border-slate-800/60 pb-2.5">
-                <span className="text-[10px] font-black bg-violet-500/10 border border-violet-500/20 px-2.5 py-1 rounded-full text-violet-300 font-mono">
+            <div className="bg-portal-inset border border-portal-border p-5 rounded-xl space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between border-b border-portal-border pb-2.5">
+                <span className="text-[10px] font-black bg-portal-brand/10 border border-portal-brand/20 px-2.5 py-1 rounded-full text-portal-brand font-mono">
                   ID: {searchResult.id}
                 </span>
-                <span className="text-[10px] text-slate-400 font-semibold font-mono">
+                <span className="text-[10px] text-portal-muted font-semibold font-mono">
                   {searchResult.subject} {searchResult.topic ? `• ${searchResult.topic}` : ""}
                 </span>
               </div>
 
               <div 
-                className="text-xs text-white font-bold leading-relaxed"
+                className="text-xs text-portal-text font-bold leading-relaxed"
                 dangerouslySetInnerHTML={{ __html: searchResult.questionText }}
               />
 
@@ -1954,14 +1970,14 @@ export default function PracticeView({
                     key={i}
                     className={`p-2.5 rounded-lg border text-[11px] flex items-center gap-2 ${
                       i === searchResult.correctOptionIndex
-                        ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                        : "bg-slate-900 border-slate-800/50 text-slate-400"
+                        ? "bg-portal-brand/10 border-portal-brand/20 text-portal-brand"
+                        : "bg-portal-surface border-portal-border text-portal-muted"
                     }`}
                   >
                     <span className="font-bold text-[10px] uppercase font-mono">{String.fromCharCode(65 + i)})</span>
                     <span>{opt}</span>
                     {i === searchResult.correctOptionIndex && (
-                      <Check className="w-3.5 h-3.5 text-emerald-400 ml-auto shrink-0" />
+                      <Check className="w-3.5 h-3.5 text-portal-brand ml-auto shrink-0" />
                     )}
                   </div>
                 ))}
@@ -1969,9 +1985,9 @@ export default function PracticeView({
 
               <button
                 onClick={() => startSingleQuestionPractice(searchResult)}
-                className="bg-violet-600/10 hover:bg-violet-600/20 text-violet-400 border border-violet-500/20 w-full py-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer mt-2"
+                className="bg-portal-brand/10 hover:bg-portal-brand/20 text-portal-brand border border-portal-brand/20 w-full py-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer mt-2"
               >
-                <Play className="w-3 h-3 fill-violet-400" /> Start Quick Practice Session for this MCQ
+                <Play className="w-3 h-3 fill-portal-brand" /> Start Quick Practice Session for this MCQ
               </button>
             </div>
           )}

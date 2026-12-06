@@ -238,7 +238,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
             setSubjectForm({ name: "", exam_id: dbExams[0]?.id || "", weight: "0", icon: "book", status: "active" });
             setShowSubjectModal(true);
           }}
-          className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10 shrink-0 self-start sm:self-auto"
+          className="admin-button-primary font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10 shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Add Subject</span>
@@ -382,9 +382,10 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleToggleExpand(sub.uuid)}
+                            aria-expanded={isExpanded}
                             className={`px-3 py-1.5 rounded-xl text-[10px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
                               isExpanded 
-                                ? "bg-violet-600 border-violet-500 text-white" 
+                                ? "admin-button-primary border-violet-500"
                                 : "bg-slate-850 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white"
                             }`}
                           >
@@ -423,7 +424,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                               <button
                                 type="button"
                                 onClick={handleAddTopicRow}
-                                className="bg-violet-600 hover:bg-violet-500 text-white font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center gap-1 transition-colors cursor-pointer shadow"
+                                className="admin-button-primary font-bold px-3 py-1.5 rounded-lg text-[10px] flex items-center gap-1 transition-colors cursor-pointer shadow"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>Add Topic Row</span>
@@ -498,7 +499,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleSaveTopics(sub.uuid)}
-                                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-1.5 rounded-lg text-xs cursor-pointer shadow"
+                                className="admin-button-success font-bold px-4 py-1.5 rounded-lg text-xs cursor-pointer shadow"
                               >
                                 Save Topics List
                               </button>
@@ -600,7 +601,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 bg-violet-600 hover:bg-violet-500 text-white font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer font-sans"
+                className="flex-1 admin-button-primary font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer font-sans"
               >
                 {editingSubject ? "Save Changes" : "Create Subject"}
               </button>

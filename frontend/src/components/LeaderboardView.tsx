@@ -109,39 +109,39 @@ export default function LeaderboardView({
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-96 space-y-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-400"></div>
-        <p className="text-slate-400 text-sm font-semibold animate-pulse">Syncing Leaderboard from DB...</p>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-portal-accent"></div>
+        <p className="text-portal-muted text-sm font-semibold animate-pulse">Syncing Leaderboard from DB...</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto p-4 lg:p-6 text-slate-100">
+    <div className="portal-page space-y-6 text-portal-text">
       
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/20 p-6 rounded-2xl border border-slate-800 shadow-xl flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+      <div className="bg-portal-surface bg-linear-to-r from-portal-surface to-portal-accent/10 p-6 rounded-2xl border border-portal-border shadow-xl flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
-          <span className="text-amber-400 font-semibold text-xs tracking-wider uppercase block mb-1">
+          <span className="text-portal-accent font-semibold text-xs tracking-wider uppercase block mb-1">
             {cmsContent.leaderboardConfig?.subTitleTag || "National Medical Exam Standings"}
           </span>
-          <h2 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <Trophy className="w-6 h-6 text-amber-400" />
+          <h2 className="text-2xl font-bold text-portal-text tracking-tight flex items-center gap-2.5">
+            <Trophy className="w-6 h-6 text-portal-accent" />
             {cmsContent.leaderboardConfig?.title || "Prep Leaderboard"}
           </h2>
-          <p className="text-slate-400 text-sm mt-1">
+          <p className="text-portal-muted text-sm mt-1">
             {cmsContent.leaderboardConfig?.subtitle || "See how your total correct MCQ counts stack up against Nepal's top licensing and entrance candidates."}
           </p>
         </div>
         <button
           onClick={onNavigateToDashboard}
-          className="bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs px-4 py-2.5 rounded-xl border border-slate-700 transition-colors cursor-pointer self-start sm:self-center"
+          className="bg-portal-surface hover:bg-portal-hover text-portal-text font-semibold text-xs px-4 py-2.5 rounded-xl border border-portal-border transition-colors cursor-pointer self-start sm:self-center"
         >
           Back to Dashboard
         </button>
       </div>
 
       {/* Podium Visualization */}
-      <div className="grid grid-cols-3 gap-3 max-w-2xl mx-auto pt-8 items-end">
+      <div className="grid grid-cols-3 gap-2 pt-3 items-end sm:gap-4">
         {podium.map((candidate) => {
           const isFirst = candidate.rank === 1;
           const isSecond = candidate.rank === 2;
@@ -150,52 +150,50 @@ export default function LeaderboardView({
           return (
             <div 
               key={candidate.rank} 
-              className={`flex flex-col items-center text-center space-y-3 relative ${
-                isFirst ? "z-10 -translate-y-4" : ""
-              }`}
+              className="min-w-0 flex flex-col items-center text-center gap-3"
             >
               {/* Avatar Frame with Rank Crown */}
               <div className="relative">
                 <img 
                   src={candidate.avatarUrl} 
                   alt={candidate.name} 
-                  className={`w-14 h-14 sm:w-20 sm:h-20 rounded-full border bg-slate-800 object-cover ${
+                  className={`w-14 h-14 sm:w-20 sm:h-20 rounded-full border bg-portal-surface object-cover ${
                     isFirst 
-                      ? "border-amber-400 ring-4 ring-amber-400/20" 
+                      ? "border-portal-accent ring-4 ring-portal-accent/20"
                       : isSecond 
-                        ? "border-slate-300 ring-4 ring-slate-300/10" 
-                        : "border-amber-700 ring-4 ring-amber-700/10"
+                        ? "border-portal-border ring-4 ring-portal-border"
+                        : "border-portal-accent ring-4 ring-portal-accent/10"
                   } ${candidate.isCurrentUser ? "animate-pulse" : ""}`}
                 />
                 <span className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center font-black text-xs shadow-lg ${
                   isFirst 
-                    ? "bg-amber-400 text-slate-950" 
+                    ? "bg-accent-300 text-[#0f172a]"
                     : isSecond 
-                      ? "bg-slate-300 text-slate-950" 
-                      : "bg-amber-700 text-white"
+                      ? "bg-portal-inset text-portal-text border border-portal-control"
+                      : "bg-accent-800 text-[#fff]"
                 }`}>
                   {candidate.rank}
                 </span>
               </div>
 
               {/* Podium Column Blocks */}
-              <div className={`w-full rounded-t-2xl border-t border-x px-2 py-4 flex flex-col items-center justify-between shadow-2xl ${
+              <div className={`w-full rounded-xl border px-2 py-3 flex flex-col items-center justify-between gap-2 shadow-sm ${
                 isFirst 
-                  ? "bg-gradient-to-b from-amber-500/10 to-slate-900/40 border-amber-500/30 h-36" 
+                  ? "bg-portal-surface bg-linear-to-b from-portal-accent/10 to-portal-surface border-portal-accent/30 min-h-36"
                   : isSecond 
-                    ? "bg-gradient-to-b from-slate-300/10 to-slate-900/40 border-slate-400/20 h-28" 
-                    : "bg-gradient-to-b from-amber-700/10 to-slate-900/40 border-amber-800/20 h-24"
+                    ? "bg-portal-surface border-portal-border min-h-32"
+                    : "bg-portal-inset border-portal-accent/20 min-h-28"
               }`}>
                 <div className="min-w-0 w-full text-center">
-                  <p className={`text-xs font-bold truncate ${candidate.isCurrentUser ? "text-emerald-400" : "text-white"}`}>
+                  <p className={`text-xs font-bold truncate ${candidate.isCurrentUser ? "text-portal-brand" : "text-portal-text"}`}>
                     {candidate.isCurrentUser ? "You" : candidate.name.split(" ")[1] || candidate.name}
                   </p>
-                  <span className="text-[9px] text-slate-400 block mt-0.5">{candidate.city}</span>
+                  <span className="text-xs text-portal-muted block truncate mt-0.5">{candidate.city}</span>
                 </div>
 
                 <div className="mt-2 text-center">
-                  <p className="text-sm font-black text-white">{candidate.totalCorrect}</p>
-                  <p className="text-[8px] text-slate-500 uppercase font-mono tracking-wider">Correct MCQs</p>
+                  <p className="text-sm font-black text-portal-text">{candidate.totalCorrect}</p>
+                  <p className="text-xs text-portal-muted">Correct MCQs</p>
                 </div>
               </div>
             </div>
@@ -205,29 +203,29 @@ export default function LeaderboardView({
 
       {/* Current User Floating Standing */}
       {currentUserRankInfo && (
-        <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <div className="bg-portal-brand/10 border border-portal-brand/20 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-center gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center font-black text-sm">
+            <div className="w-10 h-10 rounded-full bg-brand-700 text-[#fff] flex items-center justify-center font-black text-sm">
               #{currentUserRankInfo.rank}
             </div>
             <div>
-              <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <h4 className="text-sm font-bold text-portal-text flex items-center gap-1.5">
                 Your Current Simulation Standings
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <Sparkles className="w-3.5 h-3.5 text-portal-brand" />
               </h4>
-              <p className="text-xs text-slate-300 mt-0.5">
-                You have correctly solved <strong className="text-white">{currentUserRankInfo.totalCorrect} MCQs</strong> across <strong className="text-white">{currentUserRankInfo.testsCompleted} sessions</strong>.
+              <p className="text-xs text-portal-secondary mt-0.5">
+                You have correctly solved <strong className="text-portal-text">{currentUserRankInfo.totalCorrect} MCQs</strong> across <strong className="text-portal-text">{currentUserRankInfo.testsCompleted} sessions</strong>.
               </p>
             </div>
           </div>
           <div className="flex gap-4 items-center shrink-0">
             <div className="text-right">
-              <span className="text-xs text-slate-400">Avg Accuracy</span>
-              <p className="text-base font-black text-emerald-400">{currentUserRankInfo.accuracy}%</p>
+              <span className="text-xs text-portal-muted">Avg Accuracy</span>
+              <p className="text-base font-black text-portal-brand">{currentUserRankInfo.accuracy}%</p>
             </div>
             <button
               onClick={onNavigateToDashboard}
-              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/10"
+              className="portal-primary-button font-bold text-xs px-4 py-2 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-500/10"
             >
               Solve More MCQs
             </button>
@@ -236,58 +234,58 @@ export default function LeaderboardView({
       )}
 
       {/* Leaderboard Competitor List Table */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="px-6 py-4 border-b border-slate-800 bg-slate-950/40 flex justify-between items-center">
-          <h3 className="font-bold text-white text-sm flex items-center gap-2">
-            <Medal className="w-4 h-4 text-emerald-400" />
+      <div className="bg-portal-surface border border-portal-border rounded-2xl overflow-hidden shadow-xl">
+        <div className="px-4 sm:px-6 py-4 border-b border-portal-border bg-portal-inset flex justify-between items-center gap-2">
+          <h3 className="font-bold text-portal-text text-sm flex items-center gap-2">
+            <Medal className="w-4 h-4 text-portal-brand" />
             General Arena Standings
           </h3>
-          <span className="text-[10px] text-slate-500 font-bold uppercase font-mono">
+          <span className="text-xs text-portal-muted font-semibold">
             UPDATES LIVE
           </span>
         </div>
 
-        <div className="divide-y divide-slate-800/50">
+        <div className="divide-y divide-portal-border">
           {listEntries.map((candidate, idx) => (
             <div 
               key={candidate.rank} 
-              className={`px-6 py-3.5 flex items-center justify-between gap-4 transition-colors ${
-                candidate.isCurrentUser ? "bg-emerald-500/5 hover:bg-emerald-500/10" : "hover:bg-slate-800/20"
+              className={`px-4 sm:px-6 py-3.5 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors ${
+                candidate.isCurrentUser ? "bg-portal-brand/5 hover:bg-portal-brand/10" : "hover:bg-portal-hover"
               }`}
             >
               {/* Rank and Candidate Profile */}
               <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-6 text-xs font-mono font-bold text-slate-500 text-center">
+                <span className="w-6 text-xs font-mono font-bold text-portal-muted text-center">
                   #{candidate.rank}
                 </span>
                 <img 
                   src={candidate.avatarUrl} 
                   alt={candidate.name} 
-                  className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 object-cover"
+                  className="w-8 h-8 shrink-0 rounded-full bg-portal-inset border border-portal-border object-cover"
                 />
                 <div className="min-w-0">
-                  <p className={`text-xs font-bold truncate ${candidate.isCurrentUser ? "text-emerald-400" : "text-white"}`}>
-                    {candidate.name} {candidate.isCurrentUser && <span className="text-[9px] font-black uppercase bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded ml-1">YOU</span>}
+                  <p className={`text-xs font-bold truncate ${candidate.isCurrentUser ? "text-portal-brand" : "text-portal-text"}`}>
+                    {candidate.name} {candidate.isCurrentUser && <span className="text-xs font-semibold text-portal-brand px-1.5 py-0.5 rounded ml-1">You</span>}
                   </p>
-                  <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                    <MapPin className="w-3 h-3 text-slate-600" /> {candidate.city}
+                  <p className="text-xs text-portal-muted flex items-center gap-1 mt-0.5">
+                    <MapPin className="w-3 h-3 text-portal-muted" /> {candidate.city}
                   </p>
                 </div>
               </div>
 
               {/* Statistics */}
-              <div className="flex items-center gap-6 shrink-0 text-right">
+              <div className="grid grid-cols-3 w-full gap-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:shrink-0 sm:text-right">
                 <div>
-                  <p className="text-xs text-slate-500 font-mono">Questions Attempted</p>
-                  <p className="text-xs font-bold text-slate-300">{candidate.testsCompleted} Qs</p>
+                  <p className="text-xs text-portal-muted">Attempted</p>
+                  <p className="text-xs font-bold text-portal-secondary">{candidate.testsCompleted} Qs</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 font-mono">Accuracy</p>
-                  <p className="text-xs font-bold text-slate-300">{candidate.accuracy}%</p>
+                  <p className="text-xs text-portal-muted">Accuracy</p>
+                  <p className="text-xs font-bold text-portal-secondary">{candidate.accuracy}%</p>
                 </div>
                 <div>
-                  <p className="text-xs text-emerald-400 font-bold">{candidate.totalCorrect}</p>
-                  <p className="text-[9px] text-slate-500 uppercase font-mono">Solved</p>
+                  <p className="text-xs text-portal-brand font-bold">{candidate.totalCorrect}</p>
+                  <p className="text-xs text-portal-muted">Solved</p>
                 </div>
               </div>
             </div>

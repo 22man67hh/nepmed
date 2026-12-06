@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { 
   UserProfile, 
@@ -11,21 +11,19 @@ import {
   UserProgress, 
   BookmarkedQuestion, 
   Question,
-  CMSContent
+  CMSContent,
+  Exam
 } from "./types";
 
-import { retagAllQuestions } from "./subjectsData";
 import { 
   Menu, 
   Search, 
   ChevronRight, 
   User, 
-  Settings as SettingsIcon, 
   LogOut, 
   Sun, 
   Moon, 
-  Stethoscope, 
-  Sliders 
+  Stethoscope
 } from "lucide-react";
 
 // Components
@@ -47,257 +45,10 @@ import PracticeView from "./components/PracticeView";
 import SubscriptionView from "./components/SubscriptionView";
 import ReferEarnView from "./components/ReferEarnView";
 import AdminLoginScreen from "./components/AdminLoginScreen";
+import { fetchPages, pageObject, type PageRecord } from "./pageContent";
 
 const INITIAL_CMS_CONTENT: CMSContent = {
-  brandName: "PrepzaNepal",
-  sidebarLabels: {
-    dashboard: "Dashboard",
-    set_practice: "Set wise Practice",
-    practice: "Subject Wise Practice",
-    bookmarks: "Saved Questions",
-    history: "My Report",
-    leaderboard: "Leaderboard",
-    forum: "Discussion Forum",
-    subscription: "Premium Subscription",
-    refer_earn: "Refer & Earn",
-    about: "About Us & Support",
-    admin: "Question Upload & Pricing"
-  },
-  dashboardLabels: {
-    preparingFor: "Currently Preparing For",
-    papersAvailable: "sets of previous board papers and new mock modules available.",
-    browseButton: "Browse Available Papers",
-    arenaTitle: "Practice MCQ Arena",
-    arenaSubtitle: "Select any of the curated question papers below to begin simulating with active timer constraints.",
-    allPapersButton: "View All Arena Papers",
-    arenaSelectSubtitle: "Choose a specific Nepalese province or central public service commission to access localized question sets."
-  },
-  examDescriptions: {
-    "mec-ug": "Medical Education Commission - Undergraduate (MBBS/BDS/BSc Nursing Entrance Exam preparation modules and detailed past papers).",
-    "mec-pg": "Medical Education Commission - Postgraduate (MD/MS MDGP entrance modules with advanced clinical case explanations).",
-    "nmcle": "Nepal Medical Council Licensing Exam (booster question sets aligned with official syllabus blocks & past papers).",
-    "ku-mcq": "Kathmandu University undergraduate entrance and licensing examination past question bank.",
-    "loksewa": "Public Service Commission (Loksewa Aayog) General Medical Officer and Healthcare Services exams."
-  },
-  aboutUsLabels: {
-    heroTitle: "About PrepzaNepal Editorial Board",
-    heroDescription: "PrepzaNepal is Nepal's premier full-stack interactive medical education engine. We are dedicated to providing high-yield multiple choice test questions, detailed clinical rationales, and memory mnemonics meticulously aligned with the standards of the Medical Education Commission (MEC) and the Nepal Medical Council (NMC) licensing examinations.",
-    teamTitle: "Our Eminent Editorial Board",
-    contactTitle: "Official Contact Details",
-    contactDescription: "If you have institutional registration queries, partnership opportunities, or feedback regarding NMCLE syllabus coverage, reach us directly or visit our office.",
-    officeTitle: "Our Office Address",
-    officeText: "Maharajgunj Clinical Complex\nOpposite Teaching Hospital (IOM)\nKathmandu 44600, Nepal",
-    emailTitle: "Email Addresses",
-    emailText: "Editorial: info@PrepzaNepal.edu.np\nSupport: support@PrepzaNepal.edu.np",
-    phoneTitle: "Phone & Support Hours",
-    phoneText: "Landline: +977-1-4412345\nCell: +977-98510-00000\nSun - Fri, 9:00 AM - 5:00 PM (NST)"
-  },
-  editorialTeam: [
-    {
-      name: "Prof. Dr. Ramesh Koirala",
-      role: "Chief Editorial Director",
-      institution: "Institute of Medicine (IOM), Maharajgunj, Kathmandu",
-      avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=ramesh",
-      specialty: "Clinical Surgery, NMCLE Curriculum & High-Yield Case Scenarios"
-    },
-    {
-      name: "Dr. Sunil Subedi",
-      role: "Associate Professor of Pathology",
-      institution: "Kathmandu University School of Medical Sciences (KUSMS)",
-      avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=sunil",
-      specialty: "General Pathology, Immunology & MEC-PG Exam Frameworks"
-    },
-    {
-      name: "Dr. Anjana Adhikari",
-      role: "Senior Consultant Gynecologist",
-      institution: "Patan Academy of Health Sciences (PAHS), Lalitpur",
-      avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=anjana",
-      specialty: "Maternal Health Policy, Obstetrics & Public Health Programs"
-    }
-  ],
-  subscriptionPlans: [
-    {
-      id: "pass-2",
-      days: 2,
-      tag: "Quick Sprint",
-      title: "2 Days Full Access",
-      description: "Excellent for a quick review before exam date.",
-      price: 100
-    },
-    {
-      id: "pass-7",
-      days: 7,
-      tag: "Weekly booster",
-      title: "1 Week Unlimited",
-      description: "Thoroughly solve all past questions with full AI explanations.",
-      price: 300
-    },
-    {
-      id: "pass-30",
-      days: 30,
-      tag: "Exam Mastery",
-      title: "30 Days Unlimited",
-      description: "Full comprehensive access with upcoming mock updates.",
-      price: 500
-    }
-  ],
-  loginLabels: {
-    brandName: "PrepzaNepal",
-    brandSubtitle: "Nepal's Premier Medical MCQs & License Prep Engine",
-    signupGoogleButton: "Sign Up with Google",
-    signinGoogleButton: "Sign In with Google",
-    termsAcceptedLabel: "I explicitly agree to the Terms & Conditions and Privacy Policy",
-    registerButton: "Register Account",
-    loginButton: "Access Prep Dashboard",
-    dividerText: "or continue with"
-  },
-  sidebarItems: [
-    { id: "dashboard", label: "Dashboard", enabled: true, order: 1 },
-    { id: "set_practice", label: "Set wise Practice", enabled: true, order: 2 },
-    { id: "practice", label: "Subject Wise Practice", enabled: true, order: 3 },
-    { id: "bookmarks", label: "Saved Questions", enabled: true, order: 4 },
-    { id: "history", label: "My Report", enabled: true, order: 5 },
-    { id: "leaderboard", label: "Leaderboard", enabled: true, order: 6 },
-    { id: "forum", label: "Discussion Forum", enabled: true, order: 7 },
-    { id: "subscription", label: "Premium Subscription", enabled: true, order: 8 },
-    { id: "refer_earn", label: "Refer & Earn", enabled: true, order: 9 },
-    { id: "about", label: "About Us & Support", enabled: true, order: 10 },
-    { id: "admin", label: "Question Upload & Pricing", enabled: true, order: 11 }
-  ],
-  subscriptionConfig: {
-    title: "Upgrade to Premium Pass",
-    subtitle: "Get unlimited access to high-yield clinical MCQs, past papers, and premium AI explanations.",
-    benefits: [
-      "Access 25,500+ syllabus-aligned medical MCQs",
-      "Real-time mock boards with national-level leaderboards",
-      "Meticulous textbook references & memory mnemonics",
-      "Premium 24/7 Gemini Medical AI Tutor access",
-      "Detailed progress graphs and exam preparation reports"
-    ],
-    promoBanner: "🎉 SPECIAL OFFER: 15% discount applied automatically on checkout!",
-    paymentMethods: [
-      { name: "eSewa Pay", logo: "🟢", description: "Instant activation via standard Nepal eSewa wallet connection." },
-      { name: "Khalti Wallet", logo: "🟣", description: "Fast billing using Khalti OTP verification API." },
-      { name: "Nepal Fonepay", logo: "🔴", description: "Scan-to-Pay QR code secure terminal access." }
-    ]
-  },
-  referEarnConfig: {
-    title: "Refer Friends, Earn Cash & Points!",
-    subtitle: "Invite other medical students/doctors to PrepzaNepal. Get rewarded instantly upon registration and subscription purchase.",
-    pointsPerReg: 50,
-    pointsPerSub: 500,
-    promoMessage: "Hey! Check out PrepzaNepal, Nepal's best app for MECEE and Licensing MCQs. Use my code to register and get bonus access!",
-    rules: [
-      "Share your unique custom referral link or code with friends.",
-      "Get 50 points as soon as they register their verified account.",
-      "Get 500 premium points if they upgrade to any of the unlimited board preparation packages.",
-      "Redeem points directly to unlock individual premium exam sets or extend your current pass!"
-    ]
-  },
-  mecUgClassification: [
-    {
-      subject: "Physics",
-      icon: "⚡",
-      weight: 50,
-      topics: [
-        { name: "Mechanics", icon: "⚙️", weight: 10 },
-        { name: "Heat and thermodynamics", icon: "🔥", weight: 8 },
-        { name: "Waves and optics", icon: "👓", weight: 8 },
-        { name: "Current electricity and magnetism", icon: "🧲", weight: 9 },
-        { name: "Electrostatics and capacitors", icon: "🔋", weight: 7 },
-        { name: "Modern physics", icon: "⚛️", weight: 8 }
-      ]
-    },
-    {
-      subject: "Chemistry",
-      icon: "⚗️",
-      weight: 50,
-      topics: [
-        { name: "Physical chemistry", icon: "📈", weight: 15 },
-        { name: "Inorganic chemistry", icon: "💎", weight: 10 },
-        { name: "Organic chemistry", icon: "🧬", weight: 15 },
-        { name: "Applied chemistry", icon: "🧪", weight: 5 },
-        { name: "Analytic chemistry", icon: "📊", weight: 5 }
-      ]
-    },
-    {
-      subject: "Botany",
-      icon: "🌱",
-      weight: 40,
-      topics: [
-        { name: "Basic component of life", icon: "🔬", weight: 4 },
-        { name: "Biodiversity", icon: "🌸", weight: 5 },
-        { name: "Ecology and vegetation", icon: "🌲", weight: 5 },
-        { name: "Cell biology", icon: "🧫", weight: 5 },
-        { name: "Genetics", icon: "🧬", weight: 5 },
-        { name: "Plant anatomy", icon: "🌿", weight: 4 },
-        { name: "Plant physiology", icon: "🍃", weight: 5 },
-        { name: "Developmental botany", icon: "🥚", weight: 4 },
-        { name: "Applied botany", icon: "🌾", weight: 3 }
-      ]
-    },
-    {
-      subject: "Zoology",
-      icon: "🦁",
-      weight: 40,
-      topics: [
-        { name: "Evolutionary Biology", icon: "🦕", weight: 4 },
-        { name: "Animal Diversity and Classification", icon: "🐙", weight: 5 },
-        { name: "Animal Tissues and Histology", icon: "🔬", weight: 4 },
-        { name: "Study of Selected Animals", icon: "🐸", weight: 5 },
-        { name: "Human Biology and Physiology", icon: "🫁", weight: 12 },
-        { name: "Microbial Diseases and Immunology", icon: "🦠", weight: 4 },
-        { name: "Medical Technology and Applied Biology", icon: "💉", weight: 3 },
-        { name: "Biota, Environment and Conservation", icon: "🌍", weight: 3 }
-      ]
-    },
-    {
-      subject: "MAT",
-      icon: "🧠",
-      weight: 20,
-      topics: [
-        { name: "Verbal reasoning", icon: "🗣️", weight: 5 },
-        { name: "Numerical reasoning", icon: "🔢", weight: 5 },
-        { name: "Logical sequencing", icon: "🧩", weight: 5 },
-        { name: "Spatial relation / Abstract reasoning", icon: "📐", weight: 5 }
-      ]
-    }
-  ],
-  mecPgClassification: [
-    { category: "preclinical", subject: "Anatomy", icon: "💀", weight: 10 },
-    { category: "preclinical", subject: "Physiology", icon: "🫁", weight: 10 },
-    { category: "preclinical", subject: "Biochemistry", icon: "🧪", weight: 10 },
-    { category: "preclinical", subject: "Pathology", icon: "🔬", weight: 10 },
-    { category: "preclinical", subject: "Microbiology", icon: "🦠", weight: 10 },
-    { category: "preclinical", subject: "Pharmacology", icon: "💊", weight: 10 },
-    { category: "preclinical", subject: "Community Medicine", icon: "🌍", weight: 12 },
-    { category: "clinical", subject: "Medicine", icon: "🏥", weight: 20 },
-    { category: "clinical", subject: "Surgery", icon: "🔪", weight: 20 },
-    { category: "clinical", subject: "Obstetrics & Gynecology", icon: "🤰", weight: 20 },
-    { category: "clinical", subject: "Pediatrics", icon: "👶", weight: 15 },
-    { category: "short", subject: "ENT", icon: "👂", weight: 8 },
-    { category: "short", subject: "Ophthalmology", icon: "👁️", weight: 8 },
-    { category: "short", subject: "Forensic Medicine", icon: "🔍", weight: 5 },
-    { category: "short", subject: "Orthopedics", icon: "🦴", weight: 8 },
-    { category: "short", subject: "Psychiatry", icon: "🧠", weight: 5 },
-    { category: "short", subject: "Dermatology", icon: "🧴", weight: 5 },
-    { category: "short", subject: "Radiology", icon: "🩻", weight: 5 },
-    { category: "short", subject: "Anesthesiology", icon: "💤", weight: 4 }
-  ],
-  leaderboardConfig: {
-    title: "Prep Leaderboard",
-    subtitle: "See how your total correct MCQ counts stack up against Nepal's top licensing and entrance candidates.",
-    subTitleTag: "National Medical Exam Standings",
-    competitors: [
-      { name: "Dr. Sandeep Adhikari", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Sandeep", totalCorrect: 285, testsCompleted: 15, accuracy: 92, city: "Kathmandu" },
-      { name: "Pooja Shrestha", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Pooja", totalCorrect: 242, testsCompleted: 13, accuracy: 88, city: "Lalitpur" },
-      { name: "Sushant Thapa", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Sushant", totalCorrect: 215, testsCompleted: 11, accuracy: 86, city: "Pokhara" },
-      { name: "Aayushma Bhandari", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Aayushma", totalCorrect: 198, testsCompleted: 12, accuracy: 81, city: "Biratnagar" },
-      { name: "Dr. Ramesh Kushwaha", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Ramesh", totalCorrect: 184, testsCompleted: 10, accuracy: 84, city: "Janakpur" },
-      { name: "Niranjan Chaudhary", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Niranjan", totalCorrect: 172, testsCompleted: 9, accuracy: 79, city: "Butwal" },
-      { name: "Samikshya Devkota", avatarUrl: "https://api.dicebear.com/7.x/adventurer/svg?seed=Samikshya", totalCorrect: 158, testsCompleted: 8, accuracy: 82, city: "Chitwan" }
-    ]
-  }
+  brandName: "PrepzaNepal"
 };
 
 class LocalErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: any }> {
@@ -332,7 +83,134 @@ class LocalErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [cmsContent, setCmsContent] = useState<CMSContent>(INITIAL_CMS_CONTENT);
+  const [baseCmsContent, setBaseCmsContent] = useState<CMSContent>(INITIAL_CMS_CONTENT);
+  const [pages, setPages] = useState<PageRecord[]>([]);
+  const [pagesLoading, setPagesLoading] = useState(true);
+  const [pagesError, setPagesError] = useState("");
+  const [showLogin, setShowLogin] = useState(false);
+
+  const loadPages = useCallback(async (signal?: AbortSignal) => {
+    setPagesLoading(true);
+    setPagesError("");
+    try {
+      const records = await fetchPages(signal);
+      if (!signal?.aborted) setPages(records);
+    } catch (error) {
+      if (!signal?.aborted) {
+        setPagesError(error instanceof Error ? error.message : "Could not load pages.");
+      }
+    } finally {
+      if (!signal?.aborted) setPagesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadPages(controller.signal);
+    return () => controller.abort();
+  }, [loadPages]);
+
+  const landingPage = pages.find(page => page.slug === "landing-page");
+  const landingOverrides = useMemo(() => pageObject(landingPage?.content), [landingPage]);
+  const cmsContent = useMemo(() => {
+    const dashboardOverrides = pageObject(pages.find(page => page.slug === "user-dashboard")?.content);
+    const sidebarItemsOverride = Array.isArray(dashboardOverrides.sidebarItems)
+      ? (dashboardOverrides.sidebarItems as CMSContent["sidebarItems"])
+      : undefined;
+    return {
+      ...baseCmsContent,
+      ...landingOverrides,
+      ...dashboardOverrides,
+      sidebarItems: sidebarItemsOverride ?? baseCmsContent.sidebarItems,
+      dashboardLabels: {
+        ...baseCmsContent.dashboardLabels,
+        ...pageObject(landingOverrides.dashboardLabels),
+        ...pageObject(dashboardOverrides.dashboardLabels)
+      }
+    } as CMSContent;
+  }, [baseCmsContent, landingOverrides, pages]);
+
+  const hasCustomDashboardNav = useMemo(() => {
+    const dashboardOverrides = pageObject(pages.find(page => page.slug === "user-dashboard")?.content);
+    return Array.isArray(dashboardOverrides.sidebarItems);
+  }, [pages]);
+
+  const activeSidebarItems = useMemo(() => {
+    return [...(cmsContent.sidebarItems || [])]
+      .filter((item) => item.id !== "admin" && item.enabled !== false)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }, [cmsContent.sidebarItems]);
+
+  const firstActiveRoute = useMemo(() => {
+    const firstInternal = activeSidebarItems
+      .map((item) => (item.route || `/${item.id}`).trim())
+      .find((route) => route && !/^https?:\/\//i.test(route));
+    if (!firstInternal) return null;
+    return firstInternal.startsWith("/") ? firstInternal : `/${firstInternal}`;
+  }, [activeSidebarItems]);
+
+  const routeResolution = useMemo(() => {
+    const validScreens = [
+      "dashboard", "bookmarks", "history", "leaderboard",
+      "forum", "about", "practice", "set_practice", "subscription", "refer_earn"
+    ];
+    const path = location.pathname;
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const screen = normalizedPath.replace(/^\/+/, "");
+
+    const configuredMatches = (cmsContent.sidebarItems || []).filter((item) => {
+      if (item.id === "admin") return false;
+      const itemRoute = (item.route || `/${item.id}`).trim();
+      const normalizedItemRoute = itemRoute.startsWith("/") ? itemRoute : `/${itemRoute}`;
+      return normalizedItemRoute === normalizedPath || item.id === screen;
+    });
+
+    const matchedEnabledNav = configuredMatches.find((item) => {
+      if (item.enabled === false) return false;
+      const itemRoute = (item.route || `/${item.id}`).trim();
+      const normalizedItemRoute = itemRoute.startsWith("/") ? itemRoute : `/${itemRoute}`;
+      return normalizedItemRoute === normalizedPath;
+    }) || configuredMatches.find((item) => item.enabled !== false && item.id === screen);
+
+    const isExplicitlyDisabled =
+      configuredMatches.length > 0 && configuredMatches.every((item) => item.enabled === false);
+
+    const isRemovedBuiltIn =
+      hasCustomDashboardNav &&
+      validScreens.includes(screen) &&
+      !activeSidebarItems.some((item) => {
+        const itemRoute = (item.route || `/${item.id}`).trim();
+        const normalizedItemRoute = itemRoute.startsWith("/") ? itemRoute : `/${itemRoute}`;
+        return item.id === screen || normalizedItemRoute === normalizedPath;
+      });
+
+    const matchedBuiltInByNav = matchedEnabledNav && validScreens.includes(matchedEnabledNav.id)
+      ? matchedEnabledNav.id
+      : null;
+
+    const matchedCustomPage = pages.find(
+      (p) => p.slug !== "landing-page" && p.slug !== "user-dashboard" && p.slug === screen
+    );
+
+    return {
+      validScreens,
+      normalizedPath,
+      screen,
+      isBlocked: isExplicitlyDisabled || isRemovedBuiltIn,
+      matchedEnabledNav,
+      matchedBuiltInByNav,
+      matchedCustomPage
+    };
+  }, [location.pathname, cmsContent.sidebarItems, activeSidebarItems, hasCustomDashboardNav, pages]);
+
+  const pageSettings = {
+    pages,
+    loading: pagesLoading,
+    error: pagesError,
+    reload: loadPages,
+    onPagesChange: setPages,
+    defaults: pageObject(baseCmsContent)
+  };
 
   // Fetch dynamic CMS content configuration and sets
   useEffect(() => {
@@ -344,46 +222,13 @@ export default function App() {
         try {
           const data = JSON.parse(text);
           if (data && data.brandName) {
-            setCmsContent(prev => ({ ...prev, ...data }));
+            setBaseCmsContent(prev => ({ ...prev, ...data }));
           }
         } catch (e) {
           console.error("Invalid JSON from CMS content API");
         }
       })
       .catch(err => console.error("Failed to load base CMS content:", err));
-
-    // Fetch dynamic database pages to override UI text (landing page, dashboard)
-    fetch("/api/pages")
-      .then(res => res.text())
-      .then(text => {
-        if (!text || text.trim() === "" || text.trim().startsWith("<")) return;
-        try {
-          const data = JSON.parse(text);
-          let pagesArr: any[] = [];
-          if (Array.isArray(data)) pagesArr = data;
-          else if (data && Array.isArray(data.data)) pagesArr = data.data;
-          else if (data && Array.isArray(data.pages)) pagesArr = data.pages;
-
-          if (pagesArr.length > 0) {
-            setCmsContent(prev => {
-              let next = { ...prev };
-              const landingPage = pagesArr.find(p => p.slug === 'landing-page');
-              const dashboardPage = pagesArr.find(p => p.slug === 'user-dashboard');
-              
-              if (landingPage && landingPage.content) {
-                next = { ...next, ...landingPage.content };
-              }
-              if (dashboardPage && dashboardPage.content) {
-                next = { ...next, ...dashboardPage.content };
-              }
-              return next;
-            });
-          }
-        } catch (e) {
-          console.error("Invalid JSON from Pages API");
-        }
-      })
-      .catch(err => console.error("Failed to load dynamic pages config:", err));
 
     // Fetch question sets from real DB endpoint (paginated, load all pages)
     const loadAllSets = async (examsData?: any[]) => {
@@ -409,6 +254,8 @@ export default function App() {
               id: String(s.id),
               exam_id: s.exam_id,
               title: s.title || "Untitled Set",
+              description: s.description,
+              questionCount: s.questions_count == null ? undefined : Number(s.questions_count),
               examType: examSlug,
               type: s.type || "mock-test",
               yearOrDate: s.year_or_date || s.yearOrDate || "",
@@ -435,6 +282,8 @@ export default function App() {
         }
       } catch (err) {
         console.error("Failed to load question sets from DB:", err);
+      } finally {
+        setAreSetsLoading(false);
       }
     };
 
@@ -462,8 +311,9 @@ export default function App() {
               options: opts.map((o: any) => o.option_text || ""),
               correctOptionIndex: correctIdx >= 0 ? correctIdx : 0,
               explanation: q.explanation || "",
-              subject: q.subject?.name || q.subject || "",
-              topic: q.topic?.name || q.topic || ""
+              subject: q.subject?.name || (typeof q.subject === "string" ? q.subject : ""),
+              subjectId: q.subject_id == null ? undefined : String(q.subject_id),
+              topic: q.topic?.name || (typeof q.topic === "string" ? q.topic : "")
             };
           });
 
@@ -506,8 +356,6 @@ export default function App() {
       .then(data => {
         if (data && data.status && Array.isArray(data.exams)) {
           setDbExams(data.exams);
-          // Expose to window for SubjectFoldersPoolTab exam filtering
-          (window as any).__dbExams = data.exams;
           // Now load sets using exam data for proper slug mapping
           loadAllSets(data.exams);
           // console.log(data.exams)
@@ -572,7 +420,7 @@ export default function App() {
       });
       const data = await response.json();
       if (data.success) {
-        setCmsContent(newContent);
+        setBaseCmsContent(newContent);
 
         // Sync local CMS configurations (Exams & Subjects) to SQL Database in background
         try {
@@ -706,11 +554,12 @@ export default function App() {
       }
     }
     return {
+      id: "",
       email: "",
       name: "",
       avatarUrl: "",
       isLoggedIn: false,
-      purchasedSetIds: ["mec-ug-2023", "nmcle-2023", "ku-mcq-mock-1"] // Default unlocked sets
+      purchasedSetIds: []
     };
   });
 
@@ -719,7 +568,7 @@ export default function App() {
     return saved || "mec-ug";
   });
 
-  const [activeScreen, setActiveScreen] = useState<"dashboard" | "bookmarks" | "admin" | "custom_admin" | "history" | "leaderboard" | "forum" | "about" | "practice" | "set_practice" | "subscription" | "refer_earn">("dashboard");
+  const [activeScreen, setActiveScreen] = useState<"dashboard" | "bookmarks" | "admin" | "custom_admin" | "history" | "leaderboard" | "forum" | "about" | "practice" | "set_practice" | "subscription" | "refer_earn" | "custom_page" | "route_blocked">("dashboard");
   const [activeSetId, setActiveSetId] = useState<string | null>(null);
   const [customWorkoutSet, setCustomWorkoutSet] = useState<QuestionSet | null>(null);
   const [customWorkoutMode, setCustomWorkoutMode] = useState<"timed" | "tutor" | null>(null);
@@ -796,6 +645,7 @@ export default function App() {
     // Start with empty — data is loaded from DB via API in useEffect below
     return [];
   });
+  const [areSetsLoading, setAreSetsLoading] = useState(true);
 
   const [progressList, setProgressList] = useState<UserProgress[]>([]);
 
@@ -875,11 +725,15 @@ export default function App() {
 
   const [activeTutorQuestion, setActiveTutorQuestion] = useState<Question | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [dbExams, setDbExams] = useState<any[]>([]);
+  const [dbExams, setDbExams] = useState<Exam[]>([]);
   const [dbSubjects, setDbSubjects] = useState<any[]>([]);
   const [dbTopics, setDbTopics] = useState<any[]>([]);
   const [dbPackages, setDbPackages] = useState<any[]>([]);
   const [dbTeams, setDbTeams] = useState<any[]>([]);
+
+  useEffect(() => {
+    (window as any).__dbExams = dbExams;
+  }, [dbExams]);
 
   // 2. Synchronize State to LocalStorage
   useEffect(() => {
@@ -901,46 +755,72 @@ export default function App() {
         setActiveScreen("custom_admin");
       }
     } else if (path === "/login") {
-      if (userProfile.isLoggedIn) {
-        navigate("/dashboard");
+      if (userProfile.isLoggedIn && !pagesLoading) {
+        navigate(firstActiveRoute || "/dashboard", { replace: true });
       }
     } else if (path === "/") {
       if (userProfile.isLoggedIn) {
         if (userProfile.role === "admin") {
           navigate("/admin");
-        } else {
-          navigate("/dashboard");
+        } else if (!pagesLoading) {
+          navigate(firstActiveRoute || "/dashboard", { replace: true });
         }
       } else {
         navigate("/login");
       }
     } else {
-      const screen = path.replace("/", "");
-      
+      const {
+        validScreens,
+        normalizedPath,
+        screen,
+        isBlocked,
+        matchedEnabledNav,
+        matchedBuiltInByNav,
+        matchedCustomPage
+      } = routeResolution;
+
       if (screen === "payment-success") {
         alert("Payment Authorized Successfully! Your account has been upgraded to Premium.");
-        navigate("/dashboard");
+        navigate(firstActiveRoute || "/dashboard", { replace: true });
         return;
       }
       if (screen === "payment-failed") {
         alert("Payment Failed or Cancelled. Please try again.");
-        navigate("/subscription");
+        const subEnabled = activeSidebarItems.some(item => item.id === "subscription");
+        navigate(subEnabled ? "/subscription" : (firstActiveRoute || "/dashboard"), { replace: true });
         return;
       }
 
-      const validScreens = [
-        "dashboard", "bookmarks", "history", "leaderboard", 
-        "forum", "about", "practice", "set_practice", "subscription", "refer_earn"
-      ];
-      if (validScreens.includes(screen)) {
+      if (pagesLoading) return;
+
+      if (isBlocked) {
+        if (firstActiveRoute && firstActiveRoute !== normalizedPath) {
+          navigate(firstActiveRoute, { replace: true });
+        } else if (activeScreen !== "route_blocked") {
+          setActiveScreen("route_blocked");
+        }
+        return;
+      }
+
+      if (matchedBuiltInByNav) {
+        if (activeScreen !== matchedBuiltInByNav) {
+          setActiveScreen(matchedBuiltInByNav as any);
+        }
+      } else if (validScreens.includes(screen)) {
         if (activeScreen !== screen) {
           setActiveScreen(screen as any);
         }
-      } else {
-        navigate("/dashboard");
+      } else if (matchedEnabledNav || matchedCustomPage) {
+        if (activeScreen !== "custom_page") {
+          setActiveScreen("custom_page");
+        }
+      } else if (firstActiveRoute && firstActiveRoute !== normalizedPath) {
+        navigate(firstActiveRoute, { replace: true });
+      } else if (activeScreen !== "route_blocked") {
+        setActiveScreen("route_blocked");
       }
     }
-  }, [location.pathname, userProfile.isLoggedIn]);
+  }, [location.pathname, userProfile.isLoggedIn, userProfile.role, pagesLoading, routeResolution, activeSidebarItems, firstActiveRoute]);
 
   // Sets are now DB-driven via /api/question-sets — no localStorage or /api/admin/sets sync needed
 
@@ -1055,20 +935,6 @@ export default function App() {
     }).catch(err => console.error("Failed to save draft questions to server:", err));
   }, [userDraftQuestions]);
 
-  // Run auto-migration on startup to retag all previous questions with the new ID system
-  useEffect(() => {
-    const isMigrated = localStorage.getItem("nepmed_id_system_migrated_v3") === "true";
-    if (!isMigrated) {
-      const { sets: updatedSets, independent: updatedIndependent } = retagAllQuestions(allSets, independentQuestions);
-      setAllSets(updatedSets);
-      setIndependentQuestions(updatedIndependent);
-      localStorage.setItem("nepmed_question_sets", JSON.stringify(updatedSets));
-      localStorage.setItem("nepmed_independent_questions", JSON.stringify(updatedIndependent));
-      localStorage.setItem("nepmed_id_system_migrated_v3", "true");
-      // console.log("������ Pre-existing database questions successfully auto-migrated & retagged!");
-    }
-  }, [allSets, independentQuestions]);
-
   // Lock body scroll when sidebar is open
   useEffect(() => {
     if (isSidebarOpen) {
@@ -1083,6 +949,7 @@ export default function App() {
 
   // 3. Action Handlers
   const handleLoginSuccess = (profile: UserProfile, preferredExam?: string) => {
+    setShowLogin(false);
     setUserProfile(profile);
     if (preferredExam) {
       setTargetExam(preferredExam);
@@ -1203,6 +1070,36 @@ export default function App() {
 
   // 4. Content Selector
   const renderMainContent = () => {
+    if (pagesLoading && activeScreen !== "admin" && activeScreen !== "custom_admin") {
+      return (
+        <div className="p-8 text-center text-xs font-semibold text-portal-muted">
+          Loading navigation settings...
+        </div>
+      );
+    }
+
+    if (activeScreen === "route_blocked" || routeResolution.isBlocked) {
+      return (
+        <div className="max-w-xl mx-auto p-6 mt-10">
+          <div className="bg-portal-surface border border-portal-border rounded-2xl p-6 text-center space-y-3 shadow-sm">
+            <h1 className="text-lg font-bold text-portal-text">Page Unavailable</h1>
+            <p className="text-sm text-portal-muted">
+              This section (<span className="font-mono">{location.pathname}</span>) is currently inactive and cannot be accessed.
+            </p>
+            {firstActiveRoute && (
+              <button
+                type="button"
+                onClick={() => navigate(firstActiveRoute)}
+                className="inline-flex items-center justify-center rounded-xl bg-portal-brand px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Go to Available Page
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (activeScreen === "bookmarks") {
       return (
         <BookmarksView 
@@ -1263,6 +1160,7 @@ export default function App() {
         <LocalErrorBoundary>
           <CustomAdminPanel 
             allSets={allSets}
+            areSetsLoading={areSetsLoading}
             onSaveSets={setAllSets}
             independentQuestions={independentQuestions}
             onSaveIndependentQuestions={setIndependentQuestions}
@@ -1271,6 +1169,9 @@ export default function App() {
             targetExam={targetExam}
             cmsContent={cmsContent}
             onSaveCMSContent={handleSaveCMSContent}
+            dbExams={dbExams}
+            onExamsChange={setDbExams}
+            pageSettings={pageSettings}
           />
         </LocalErrorBoundary>
       );
@@ -1314,6 +1215,60 @@ export default function App() {
       );
     }
 
+    if (activeScreen === "custom_page") {
+      const currentSlug = location.pathname.replace(/^\/+/, "");
+      const matchedPage = pages.find(
+        (p) => p.slug !== "landing-page" && p.slug !== "user-dashboard" && p.slug === currentSlug
+      );
+      const matchedNav = (cmsContent.sidebarItems || []).find(
+        (item) => (item.route || `/${item.id}`).trim() === location.pathname
+      );
+      const pageData = matchedPage ? pageObject(matchedPage.content) : null;
+      const pageEntries = pageData
+        ? Object.entries(pageData).filter(([, val]) => typeof val === "string" || typeof val === "number")
+        : [];
+
+      return (
+        <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
+          <div className="bg-portal-surface border border-portal-border rounded-2xl p-6 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-portal-border pb-4">
+              <div>
+                <h1 className="text-xl font-bold text-portal-text">
+                  {matchedPage?.title || matchedNav?.label || "Custom Page"}
+                </h1>
+                <p className="text-xs text-portal-muted mt-1 font-mono">{location.pathname}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard")}
+                className="text-xs font-semibold text-portal-brand hover:underline cursor-pointer"
+              >
+                Back to Dashboard
+              </button>
+            </div>
+
+            {pageEntries.length > 0 ? (
+              <div className="space-y-4">
+                {pageEntries.map(([key, val]) => (
+                  <div key={key} className="space-y-1">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-portal-muted">
+                      {key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ")}
+                    </h2>
+                    <p className="text-sm text-portal-text whitespace-pre-line">{String(val)}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-portal-muted">
+                This route is active in your sidebar navigation. Add content for slug{" "}
+                <span className="font-mono text-portal-text">{currentSlug}</span> under Admin → Pages to customize what appears here.
+              </p>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (customWorkoutSet) {
       return (
         <PracticeSession 
@@ -1344,6 +1299,7 @@ export default function App() {
           setUserDraftQuestions={setUserDraftQuestions}
           onSaveSets={setAllSets}
           cmsContent={cmsContent}
+          dbExams={dbExams}
           dbSubjects={dbSubjects}
           dbTopics={dbTopics}
           onStartCustomSession={(customSet, mode) => {
@@ -1476,6 +1432,7 @@ export default function App() {
     return (
       <CustomAdminPanel 
         allSets={allSets}
+        areSetsLoading={areSetsLoading}
         onSaveSets={setAllSets}
         independentQuestions={independentQuestions}
         onSaveIndependentQuestions={setIndependentQuestions}
@@ -1486,6 +1443,8 @@ export default function App() {
         onSaveCMSContent={handleSaveCMSContent}
         onLogout={handleLogout}
         dbExams={dbExams}
+        onExamsChange={setDbExams}
+        pageSettings={pageSettings}
         dbSubjects={dbSubjects}
         dbTopics={dbTopics}
         theme={theme}
@@ -1496,20 +1455,22 @@ export default function App() {
 
   // If user is not logged in, show LandingPage or LoginScreen
   if (!userProfile.isLoggedIn) {
-    if (activeScreen === "login") {
+    if (showLogin) {
       return <LoginScreen onLoginSuccess={handleLoginSuccess} cmsContent={cmsContent} dbExams={dbExams} />;
     }
     return (
       <LandingPage 
-        cmsContent={cmsContent} 
+        pageContent={landingOverrides}
+        pageAvailable={Boolean(landingPage)}
+        pageLoading={pagesLoading}
+        onReload={loadPages}
         dbExams={dbExams}
         dbPackages={dbPackages}
         dbTeams={dbTeams}
         dbSubjects={dbSubjects}
-        dbTopics={dbTopics}
         allSets={allSets}
-        onLoginClick={() => setActiveScreen("login")}
-        onSignUpClick={() => setActiveScreen("login")}
+        onLoginClick={() => setShowLogin(true)}
+        onSignUpClick={() => setShowLogin(true)}
         darkMode={theme === "dark"}
  onToggleTheme={() => {
                 setTheme(prev => {
@@ -1524,14 +1485,21 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen overflow-hidden bg-slate-955 flex flex-col landscape:flex-row lg:flex-row font-sans">
+    <div className="student-portal h-dvh overflow-hidden bg-portal-canvas text-portal-text flex flex-col lg:flex-row font-sans">
       
       {/* Sidebar Layout */}
       <Sidebar 
         userProfile={userProfile}
         activeScreen={activeScreen}
+        currentPath={location.pathname}
         setActiveScreen={(scr) => {
           navigate("/" + scr);
+          setActiveSetId(null);
+          setExamPageState("summary");
+        }}
+        onNavigateRoute={(route) => {
+          const normalized = route.startsWith("/") ? route : `/${route}`;
+          navigate(normalized);
           setActiveSetId(null);
           setExamPageState("summary");
         }}
@@ -1547,34 +1515,35 @@ export default function App() {
         onEditProfile={() => setShowSettingsModal(true)}
         cmsContent={cmsContent}
         dbExams={dbExams}
+        pages={pages}
       />
 
       {/* Main Content Pane */}
-      <main className="flex-1 overflow-y-auto h-screen relative bg-slate-950/20">
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto relative bg-portal-canvas">
         
         {/* Unified Responsive Header */}
-        <div className="bg-slate-900 border-b border-slate-800/80 px-4 landscape:px-8 lg:px-8 py-3.5 sticky top-0 z-30 flex items-center justify-between gap-4 shadow-md backdrop-blur-md">
+        <div className="bg-portal-surface border-b border-portal-border px-3 sm:px-4 lg:px-5 py-2.5 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-sm">
           
           {/* Left section: Sidebar Hamburger (Mobile only) + Brand/App label */}
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="landscape:hidden lg:hidden p-1.5 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+              className="lg:hidden inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-portal-muted hover:text-portal-text transition-colors cursor-pointer shrink-0"
               aria-label="Toggle Sidebar"
             >
               <Menu className="w-5.5 h-5.5" />
             </button>
-            <div className="landscape:hidden lg:hidden flex items-center gap-1.5">
-              <Stethoscope className="w-4.5 h-4.5 text-emerald-400" />
-              <span className="font-extrabold text-white text-sm tracking-tight">{cmsContent.brandName}</span>
+            <div className="lg:hidden flex items-center gap-1.5">
+              <Stethoscope className="w-4.5 h-4.5 text-portal-brand" />
+              <span className="font-extrabold text-portal-text text-sm tracking-tight">{cmsContent.brandName}</span>
             </div>
             
             {/* Navigation buttons: Dash/Stats switcher (Desktop only) */}
-            <div className="hidden landscape:flex lg:flex items-center gap-2.5">
+            <div className="hidden lg:flex items-center gap-2.5">
               {examPageState === "browse" && !activeSetId && activeScreen === "dashboard" && (
                 <button
                   onClick={() => setExamPageState("summary")}
-                  className="text-slate-400 hover:text-white font-semibold text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-700 transition-colors cursor-pointer"
+                  className="text-portal-muted hover:text-portal-text font-semibold text-xs bg-portal-inset hover:bg-portal-hover px-3 py-1.5 rounded-lg border border-portal-border transition-colors cursor-pointer"
                 >
                   Stats Dashboard
                 </button>
@@ -1582,7 +1551,7 @@ export default function App() {
               {examPageState === "summary" && !activeSetId && activeScreen === "dashboard" && (
                 <button
                   onClick={() => setExamPageState("browse")}
-                  className="bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-400 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer border border-emerald-500/20"
+                  className="bg-portal-brand/10 hover:bg-portal-brand/15 text-portal-brand font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer border border-portal-brand/25"
                 >
                   Enter Practice Arena
                 </button>
@@ -1591,24 +1560,25 @@ export default function App() {
           </div>
 
           {/* Center Section: Responsive Search Bar */}
-          <div className="relative flex-1 max-w-sm sm:max-w-md">
+          <div className="relative order-last basis-full sm:order-none sm:min-w-0 sm:flex-1 sm:max-w-md">
             <div className="relative">
-              <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
+              <Search className="absolute left-3 top-3 size-4 text-portal-muted" />
               <input
                 type="text"
                 placeholder="Search practice papers..."
+                aria-label="Search practice papers"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setShowSearchResults(true);
                 }}
                 onFocus={() => setShowSearchResults(true)}
-                className="w-full bg-slate-950/60 text-white placeholder-slate-500 text-xs pl-9 pr-8 py-2 rounded-xl border border-slate-800 focus:outline-none focus:border-emerald-500/80 focus:ring-1 focus:ring-emerald-500/20 transition-all shadow-inner"
+                className="w-full bg-portal-inset text-portal-text placeholder:text-portal-muted text-sm pl-9 pr-8 min-h-10 rounded-xl border border-portal-control focus:outline-none focus:border-portal-brand focus:ring-1 focus:ring-portal-brand/20 transition-colors"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-2 text-slate-400 hover:text-white text-xs font-bold"
+                  className="absolute right-3 top-2.5 text-portal-muted hover:text-portal-text text-xs font-bold"
                 >
                   ×
                 </button>
@@ -1622,7 +1592,7 @@ export default function App() {
                   className="fixed inset-0 z-40" 
                   onClick={() => setShowSearchResults(false)}
                 />
-                <div className="absolute top-full left-0 right-0 mt-2 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 max-h-80 overflow-y-auto divide-y divide-slate-800/40">
+                <div className="absolute top-full left-0 right-0 mt-2 bg-portal-surface border border-portal-border rounded-xl shadow-2xl z-50 max-h-80 overflow-y-auto divide-y divide-portal-border">
                   {allSets.filter(s => 
                     s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                     s.examType.toLowerCase().includes(searchQuery.toLowerCase())
@@ -1643,21 +1613,21 @@ export default function App() {
                             setSearchQuery("");
                             setShowSearchResults(false);
                           }}
-                          className="w-full text-left px-4 py-2.5 hover:bg-slate-800/40 transition-colors flex justify-between items-center group cursor-pointer"
+                          className="w-full text-left px-4 py-2.5 hover:bg-portal-hover transition-colors flex justify-between items-center group cursor-pointer"
                         >
                           <div>
-                            <p className="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                            <p className="text-xs font-bold text-portal-text group-hover:text-portal-brand transition-colors">
                               {set.title}
                             </p>
-                            <span className="text-[10px] text-slate-500 font-semibold mt-0.5 inline-block uppercase tracking-wider">
+                            <span className="text-xs text-portal-muted font-semibold mt-0.5 inline-block uppercase tracking-wider">
                               {set.examType.toUpperCase()} • {set.questions.length} Questions
                             </span>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                          <ChevronRight className="w-4 h-4 text-portal-muted group-hover:text-portal-brand group-hover:translate-x-0.5 transition-all" />
                         </button>
                       ))
                   ) : (
-                    <div className="p-4 text-center text-xs text-slate-500">
+                    <div className="p-4 text-center text-xs text-portal-muted">
                       No matching question papers found
                     </div>
                   )}
@@ -1667,27 +1637,29 @@ export default function App() {
           </div>
 
           {/* Right Section: Theme Toggle and Profile Menu */}
-          <div className="flex items-center gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             
             {/* Theme Toggle Button */}
             <button
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="p-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-800/40 border border-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer flex items-center justify-center"
+              className="min-h-10 min-w-10 rounded-xl bg-portal-surface hover:bg-portal-hover border border-portal-control text-portal-muted hover:text-portal-text transition-colors cursor-pointer flex items-center justify-center"
               aria-label="Toggle Theme"
             >
-              {theme === "dark" ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-indigo-400" />}
+              {theme === "dark" ? <Sun className="w-5 h-5 text-portal-accent" /> : <Moon className="w-5 h-5 text-portal-secondary" />}
             </button>
 
             {/* Profile Dropdown Component */}
             <div className="relative">
               <button
                 onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-                className="flex items-center gap-2 bg-slate-950/60 hover:bg-slate-800/40 border border-slate-800 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+                aria-label="Profile menu"
+                aria-expanded={showProfileDropdown}
+                className="flex items-center gap-2 min-h-10 bg-portal-surface hover:bg-portal-hover border border-portal-control px-2.5 py-1.5 rounded-xl transition-all cursor-pointer"
               >
-                <div className="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-black">
+                <div className="w-6 h-6 rounded-lg bg-portal-brand/10 border border-portal-brand/25 text-portal-brand flex items-center justify-center text-xs font-black">
                   {userProfile.name ? userProfile.name.charAt(0).toUpperCase() : "U"}
                 </div>
-                <span className="hidden md:inline text-xs font-bold text-slate-300">
+                <span className="hidden md:inline text-xs font-bold text-portal-secondary">
                   {userProfile.name || "Candidate"}
                 </span>
               </button>
@@ -1699,12 +1671,12 @@ export default function App() {
                     className="fixed inset-0 z-40" 
                     onClick={() => setShowProfileDropdown(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 py-1.5 divide-y divide-slate-800/50">
+                  <div className="absolute right-0 mt-2 w-56 bg-portal-surface border border-portal-border rounded-xl shadow-2xl z-50 py-1.5 divide-y divide-portal-border">
                     <div className="px-4 py-2.5">
-                      <p className="text-xs font-bold text-white truncate">{userProfile.name || "Candidate"}</p>
-                      <p className="text-[10px] text-slate-400 truncate mt-0.5">{userProfile.email || "student@nepmed.edu"}</p>
+                      <p className="text-xs font-bold text-portal-text truncate">{userProfile.name || "Candidate"}</p>
+                      <p className="text-xs text-portal-muted truncate mt-0.5">{userProfile.email || "student@nepmed.edu"}</p>
                       {(userProfile.age || userProfile.sex) && (
-                        <p className="text-[9px] text-emerald-400 font-extrabold mt-1.5 uppercase tracking-wider bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/10 inline-block">
+                        <p className="text-xs text-portal-brand font-extrabold mt-1.5 uppercase tracking-wider bg-portal-brand/10 px-2 py-0.5 rounded border border-portal-brand/20 inline-block">
                           {userProfile.sex || "Male"} • Age {userProfile.age || "N/A"}
                         </p>
                       )}
@@ -1717,13 +1689,13 @@ export default function App() {
                           setTheme(theme === "dark" ? "light" : "dark");
                           setShowProfileDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2 hover:bg-slate-800/40 text-slate-300 hover:text-white text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
+                        className="w-full text-left px-4 min-h-10 py-2 hover:bg-portal-hover text-portal-secondary hover:text-portal-text text-xs font-medium flex items-center justify-between transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2">
-                          {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
+                          {theme === "dark" ? <Sun className="w-4 h-4 text-portal-accent" /> : <Moon className="w-4 h-4 text-portal-secondary" />}
                           <span>Toggle {theme === "dark" ? "Light" : "Dark"} Theme</span>
                         </span>
-                        <span className="text-[9px] font-bold uppercase text-slate-500 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+                        <span className="text-xs font-bold uppercase text-portal-muted bg-portal-inset px-1.5 py-0.5 rounded border border-portal-border">
                           {theme === "dark" ? "light" : "dark"}
                         </span>
                       </button>
@@ -1734,9 +1706,9 @@ export default function App() {
                           setShowSettingsModal(true);
                           setShowProfileDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2 hover:bg-slate-800/40 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                        className="w-full text-left px-4 min-h-10 py-2 hover:bg-portal-hover text-portal-secondary hover:text-portal-text text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
                       >
-                        <User className="w-4 h-4 text-emerald-400" />
+                        <User className="w-4 h-4 text-portal-brand" />
                         <span>Profile Settings</span>
                       </button>
                     </div>
@@ -1748,7 +1720,7 @@ export default function App() {
                           handleLogout();
                           setShowProfileDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2 hover:bg-red-500/10 text-red-400 text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
+                        className="w-full text-left px-4 min-h-10 py-2 hover:bg-portal-danger/10 text-portal-danger text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer"
                       >
                         <LogOut className="w-4 h-4" />
                         <span>Sign out</span>
@@ -1764,16 +1736,17 @@ export default function App() {
 
         {/* Profile Settings Modal */}
         {showSettingsModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-            <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5 text-slate-100">
-              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <User className="w-5 h-5 text-emerald-400" />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-portal-scrim backdrop-blur-sm">
+            <div className="bg-portal-surface border border-portal-border w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5 text-portal-text">
+              <div className="flex justify-between items-center pb-2 border-b border-portal-border">
+                <h3 className="text-lg font-bold text-portal-text flex items-center gap-2">
+                  <User className="w-5 h-5 text-portal-brand" />
                   Profile Settings
                 </h3>
                 <button 
                   onClick={() => setShowSettingsModal(false)}
-                  className="text-slate-400 hover:text-white text-lg font-bold cursor-pointer"
+                  aria-label="Close profile settings"
+                  className="text-portal-muted hover:text-portal-text text-lg font-bold cursor-pointer"
                 >
                   ×
                 </button>
@@ -1782,39 +1755,39 @@ export default function App() {
               <div className="space-y-4">
                 {/* Name field */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 block">Candidate Full Name</label>
+                  <label className="text-xs font-semibold text-portal-muted block">Candidate Full Name</label>
                   <input 
                     type="text" 
                     value={profileFormName} 
                     onChange={(e) => setProfileFormName(e.target.value)}
                     placeholder="Enter full name"
-                    className="w-full bg-slate-950/60 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full bg-portal-inset text-portal-text text-xs px-3.5 py-2.5 rounded-xl border border-portal-control placeholder:text-portal-muted focus:border-portal-brand transition-colors"
                   />
                 </div>
 
                 {/* Age field */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 block">Age</label>
+                  <label className="text-xs font-semibold text-portal-muted block">Age</label>
                   <input 
                     type="number" 
                     value={profileFormAge} 
                     onChange={(e) => setProfileFormAge(e.target.value)}
                     placeholder="Enter age (e.g. 24)"
-                    className="w-full bg-slate-950/60 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full bg-portal-inset text-portal-text text-xs px-3.5 py-2.5 rounded-xl border border-portal-control placeholder:text-portal-muted focus:border-portal-brand transition-colors"
                   />
                 </div>
 
                 {/* Sex field */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 block">Gender / Sex</label>
+                  <label className="text-xs font-semibold text-portal-muted block">Gender / Sex</label>
                   <select 
                     value={profileFormSex} 
                     onChange={(e) => setProfileFormSex(e.target.value)}
-                    className="w-full bg-slate-950/60 text-white text-xs px-3.5 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer"
+                    className="w-full bg-portal-inset text-portal-text text-xs px-3.5 py-2.5 rounded-xl border border-portal-control focus:border-portal-brand transition-colors cursor-pointer"
                   >
-                    <option value="Male" className="bg-slate-900 text-slate-100">Male</option>
-                    <option value="Female" className="bg-slate-900 text-slate-100">Female</option>
-                    <option value="Other" className="bg-slate-900 text-slate-100">Other</option>
+                    <option value="Male" className="bg-portal-surface text-portal-text">Male</option>
+                    <option value="Female" className="bg-portal-surface text-portal-text">Female</option>
+                    <option value="Other" className="bg-portal-surface text-portal-text">Other</option>
                   </select>
                 </div>
               </div>
@@ -1822,7 +1795,7 @@ export default function App() {
               <div className="flex justify-end pt-2 gap-2">
                 <button
                   onClick={() => setShowSettingsModal(false)}
-                  className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-slate-700"
+                  className="bg-portal-inset hover:bg-portal-hover text-portal-text text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-portal-border"
                 >
                   Cancel
                 </button>
@@ -1836,7 +1809,7 @@ export default function App() {
                     }));
                     setShowSettingsModal(false);
                   }}
-                  className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer shadow-lg shadow-emerald-500/10"
+                  className="portal-primary-button font-bold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer shadow-lg shadow-emerald-500/10"
                 >
                   Save Profile Changes
                 </button>
@@ -1852,8 +1825,8 @@ export default function App() {
           </div>
 
           {/* Elegant small copyright reserve centered footer */}
-          <footer className="mt-12 pt-6 border-t border-slate-900/60 text-center pb-4">
-            <p className="text-[10px] text-slate-500 font-sans tracking-wide">
+          <footer className="mt-12 pt-6 border-t border-portal-border text-center pb-4">
+            <p className="text-xs text-portal-muted font-sans tracking-wide">
               © 2026 PrepzaNepal Study Engine. All rights reserved.
             </p>
           </footer>
@@ -1868,17 +1841,17 @@ export default function App() {
 
       {/* Elegant Cookie Consent Banner */}
       {!cookieAccepted && (
-        <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:max-w-sm bg-slate-900/95 border border-slate-800 p-4 rounded-xl shadow-2xl backdrop-blur-md z-[150] flex flex-col gap-3">
+        <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:max-w-sm bg-portal-surface border border-portal-border p-4 rounded-xl shadow-2xl z-[150] flex flex-col gap-3">
           <div>
-            <p className="text-xs font-bold text-white">🍪 Cookie & Progress Acceptance</p>
-            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+            <p className="text-xs font-bold text-portal-text">🍪 Cookie & Progress Acceptance</p>
+            <p className="text-xs text-portal-muted mt-1 leading-relaxed">
               We use cookies and local cache storage to securely persist your progress history, bookmarks, session statistics, and account state offline.
             </p>
           </div>
-          <div className="flex justify-end gap-2 text-[10px]">
+          <div className="flex justify-end gap-2 text-xs">
             <button 
               onClick={handleAcceptCookies}
-              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-1.5 rounded-lg transition-all cursor-pointer shadow-lg shadow-emerald-500/10 text-[10px]"
+              className="portal-primary-button font-black px-4 py-1.5 rounded-lg transition-all cursor-pointer shadow-lg shadow-emerald-500/10 text-xs"
             >
               I Accept Cookies
             </button>

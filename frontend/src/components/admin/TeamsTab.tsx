@@ -77,7 +77,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Teams Directory</h2>
+          <h2 className="text-xl font-bold text-(--admin-foreground)">Teams Directory</h2>
           <p className="text-sm text-slate-500">Manage editorial team, founders, and contributors.</p>
         </div>
         <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -93,7 +93,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
               className={`block w-full pl-9 pr-3 py-2 border rounded-xl leading-5 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 sm:text-sm ${
                 isDark 
                   ? 'bg-slate-900 border-slate-700 text-slate-300 placeholder-slate-400' 
-                  : 'bg-white border-slate-200 text-slate-900 placeholder-slate-500'
+                  : 'bg-white border-slate-200 text-(--admin-foreground) placeholder-slate-500'
               }`}
             />
           </div>
@@ -101,7 +101,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
             onClick={() => setIsEditing({ 
               name: "", designation: "", type: "core", status: "active", is_founder: false 
             })}
-            className="px-4 py-2 bg-emerald-500 text-white font-bold rounded-lg flex items-center gap-2 shrink-0"
+            className="px-4 py-2 admin-button-success font-bold rounded-lg flex items-center gap-2 shrink-0"
           >
             <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add Member</span>
           </button>
@@ -127,7 +127,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
                       {t.image ? <img src={t.image} alt={t.name} className="w-full h-full rounded-full object-cover" /> : <User className="w-5 h-5 text-emerald-500" />}
                     </div>
                     <div>
-                      <div className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{t.name}</div>
+                      <div className="font-bold text-(--admin-foreground)">{t.name}</div>
                       <div className="text-xs text-slate-500">{t.designation || 'No Role'}</div>
                     </div>
                   </div>
@@ -158,7 +158,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
 
       {isEditing && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className={`max-w-2xl w-full rounded-2xl p-6 ${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+          <div className={`max-w-2xl w-full rounded-2xl p-6 text-(--admin-foreground) ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold">{isEditing.id ? 'Edit Team Member' : 'Add Team Member'}</h3>
               <button onClick={() => setIsEditing(null)} className="p-2 hover:bg-slate-800 rounded-lg"><X className="w-5 h-5" /></button>
@@ -220,7 +220,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
                   {isEditing.image_file && (
                     <button 
                       onClick={() => setIsEditing({...isEditing, image_file: undefined})}
-                      className="px-2 py-2 bg-red-950/30 text-red-500 rounded-lg border border-red-900/50 hover:bg-red-900/50 transition-colors"
+                      className="px-2 py-2 bg-red-500/10 text-red-400 rounded-lg border border-red-500/20 hover:bg-red-500/20 transition-colors"
                       title="Remove file"
                     >
                       <X className="w-4 h-4" />
@@ -254,7 +254,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
             
             <div className="mt-6 flex justify-end gap-3">
               <button onClick={() => setIsEditing(null)} className="px-4 py-2 rounded-lg font-semibold hover:bg-slate-800">Cancel</button>
-              <button onClick={() => handleSave(isEditing)} className="px-4 py-2 rounded-lg font-semibold bg-emerald-500 text-white flex items-center gap-2">
+              <button onClick={() => handleSave(isEditing)} className="px-4 py-2 rounded-lg font-semibold admin-button-success flex items-center gap-2">
                 <Save className="w-4 h-4" /> Save Member
               </button>
             </div>

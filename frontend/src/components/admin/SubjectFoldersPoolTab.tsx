@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { FolderOpen, Folder, ChevronRight, PlusCircle, FileText, X, Save, HelpCircle, Edit3, Trash2, CheckCircle2, UploadCloud } from "lucide-react";
-import { QuestionSet, Question } from "../../types";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { FolderOpen, Folder, ChevronRight, PlusCircle, FileText, X, Save, HelpCircle, Edit3, Trash2, CheckCircle2, UploadCloud, Search, Filter, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
+import { QuestionSet, Question, Exam } from "../../types";
 import RichTextEditor from "../RichTextEditor";
 
 interface SubjectFoldersPoolTabProps {
@@ -11,6 +11,7 @@ interface SubjectFoldersPoolTabProps {
   handleOpenCSVEditorForSubject: (sub: string) => void;
   dbSubjects?: any[];
   dbTopics?: any[];
+  dbExams?: Exam[];
 }
 
 // Helper to parse CSV
@@ -97,6 +98,72 @@ const extractQuestionsFromCSV = (text: string): Question[] => {
   });
 };
 
+interface PaginationBarProps {
+  page: number;
+  total: number;
+  disabled?: boolean;
+  onPageChange: (nextPage: number) => void;
+}
+
+/** Reusable pagination bar for folder directories and question lists. */
+const PaginationBar: React.FC<PaginationBarProps> = ({
+  page,
+  total,
+  disabled = false,
+  onPageChange
+}) => {
+  if (total <= 1) return null;
+
+  const visibleCount = Math.min(5, total);
+  const startPage = Math.max(1, Math.min(page - 2, total - visibleCount + 1));
+  const pages = Array.from({ length: visibleCount }, (_, i) => startPage + i);
+
+  return (
+    <div className="flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-800/80 select-none">
+      <button
+        type="button"
+        disabled={page <= 1 || disabled}
+        onClick={() => onPageChange(Math.max(1, page - 1))}
+        className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-850 disabled:opacity-50 disabled:cursor-not-allowed text-xs text-white rounded-xl font-bold cursor-pointer transition-colors"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
+        <span>Previous</span>
+      </button>
+
+      <div className="flex items-center gap-1.5">
+        {pages.map((pageNum) => (
+          <button
+            type="button"
+            key={pageNum}
+            disabled={disabled}
+            onClick={() => onPageChange(pageNum)}
+            className={`w-8 h-8 flex items-center justify-center rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              page === pageNum
+                ? "admin-button-primary shadow-md shadow-violet-600/20"
+                : "bg-slate-900 border border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-white"
+            }`}
+          >
+            {pageNum}
+          </button>
+        ))}
+        <span className="text-[11px] font-bold text-slate-400 px-2">
+          Page {page} of {total}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        disabled={page >= total || disabled}
+        onClick={() => onPageChange(Math.min(total, page + 1))}
+        className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-850 disabled:opacity-50 disabled:cursor-not-allowed text-xs text-white rounded-xl font-bold cursor-pointer transition-colors"
+      >
+        <span>Next</span>
+        <ArrowRight className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+};
+
 export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
   independentQuestions,
   onSaveIndependentQuestions,
@@ -104,79 +171,183 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
   setMessage,
   handleOpenCSVEditorForSubject,
   dbSubjects = [],
-  dbTopics = []
+  dbTopics = [],
+  dbExams = []
 }) => {
-  // Folder Pool Navigation
+  // Folder Pool Navigation & Filters
   const [selectedSubjectFolder, setSelectedSubjectFolder] = useState<string | null>(null);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
-  const [adminTargetExam, setAdminTargetExam] = useState<"mec-ug" | "other">("mec-ug");
+  const [folderSearchQuery, setFolderSearchQuery] = useState("");
+  const [filterExamId, setFilterExamId] = useState<string>("all");
+  const [folderCurrentPage, setFolderCurrentPage] = useState(1);
+  const FOLDERS_PER_PAGE = 9;
 
+  // Inside-folder question search & pagination
+  const [questionSearchQuery, setQuestionSearchQuery] = useState("");
+  const [debouncedQuestionSearch, setDebouncedQuestionSearch] = useState("");
   const [dbQuestions, setDbQuestions] = useState<Question[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalQuestions, setTotalQuestions] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
 
-  const currentSubjectObj = dbSubjects.find(
-    (s) => s.name.toLowerCase() === selectedSubjectFolder?.toLowerCase()
-  );
-  const currentTopics = dbTopics.filter(
-    (t) => t.subject_id === currentSubjectObj?.uuid
-  );
-
-  const fetchQuestions = async (page = 1, topicId: number | null = null) => {
-    if (!selectedSubjectFolder) return;
-
-    const currentSubjectObj = dbSubjects.find(
-      (s) => s.name.toLowerCase() === selectedSubjectFolder.toLowerCase()
-    );
-    if (!currentSubjectObj) return;
-
-    setIsLoading(true);
-    try {
-      let url = `/api/questions?subject_id=${currentSubjectObj.uuid}&page=${page}`;
-      if (topicId) {
-        url += `&topic_id=${topicId}`;
-      }
-
-      const res = await fetch(url);
-      const data = await res.json();
-
-      if (res.ok && data.status) {
-        // Map database question models to frontend Question structure
-        const mapped = data.questions.data.map((dbQ: any) => {
-          const correctIndex = dbQ.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
-          return {
-            id: String(dbQ.id),
-            questionText: dbQ.question_text,
-            options: dbQ.options.sort((a: any, b: any) => a.option_index - b.option_index).map((o: any) => o.option_text),
-            correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
-            explanation: dbQ.explanation,
-            subject: selectedSubjectFolder,
-            topic: dbQ.topic ? dbQ.topic.name : "General",
-            tags: dbQ.tags ? dbQ.tags.map((t: any) => t.tag_name) : []
-          };
-        });
-
-        setDbQuestions(mapped);
-        setCurrentPage(data.questions.current_page);
-        setTotalPages(data.questions.last_page);
-        setTotalQuestions(data.questions.total);
-      }
-    } catch (err) {
-      console.error("Failed to fetch questions:", err);
-    } finally {
-      setIsLoading(false);
+  const currentSubjectObj = useMemo(() => {
+    if (!selectedSubjectFolder && !selectedSubjectId) return undefined;
+    if (selectedSubjectId) {
+      const byId = dbSubjects.find((s) => String(s.uuid ?? s.id) === selectedSubjectId);
+      if (byId) return byId;
     }
+    return dbSubjects.find(
+      (s) => s.name?.toLowerCase() === selectedSubjectFolder?.toLowerCase()
+    );
+  }, [dbSubjects, selectedSubjectId, selectedSubjectFolder]);
+
+  const currentTopics = useMemo(() => {
+    if (!currentSubjectObj) return [];
+    return dbTopics.filter(
+      (t) =>
+        String(t.subject_id) === String(currentSubjectObj.uuid) ||
+        String(t.subject_id) === String(currentSubjectObj.id)
+    );
+  }, [dbTopics, currentSubjectObj]);
+
+  const hasTopics = currentTopics.length > 0;
+
+  const currentSubjectExam = useMemo(() => {
+    if (!currentSubjectObj) return undefined;
+    const examId = currentSubjectObj.exam_id ?? currentSubjectObj.exam?.id;
+    return dbExams.find((e) => String(e.id) === String(examId)) || currentSubjectObj.exam;
+  }, [dbExams, currentSubjectObj]);
+
+  const hasUnassignedSubjects = useMemo(
+    () => dbSubjects.some((s) => !(s.exam_id ?? s.exam?.id)),
+    [dbSubjects]
+  );
+
+  const filteredSubjects = useMemo(() => {
+    const query = folderSearchQuery.trim().toLowerCase();
+    return dbSubjects.filter((sub) => {
+      const subjectExamId = sub.exam_id ?? sub.exam?.id;
+      const linkedExam = dbExams.find((e) => String(e.id) === String(subjectExamId)) || sub.exam;
+
+      const matchesExam =
+        filterExamId === "all"
+          ? true
+          : filterExamId === "unassigned"
+          ? !subjectExamId
+          : String(subjectExamId) === String(filterExamId);
+
+      const matchesSearch =
+        !query ||
+        sub.name?.toLowerCase().includes(query) ||
+        sub.slug?.toLowerCase().includes(query) ||
+        sub.code?.toLowerCase().includes(query) ||
+        linkedExam?.name?.toLowerCase().includes(query);
+
+      return matchesExam && matchesSearch;
+    });
+  }, [dbSubjects, dbExams, filterExamId, folderSearchQuery]);
+
+  const totalFolderPages = Math.max(1, Math.ceil(filteredSubjects.length / FOLDERS_PER_PAGE));
+  const safeFolderPage = Math.min(folderCurrentPage, totalFolderPages);
+  const paginatedSubjects = useMemo(
+    () =>
+      filteredSubjects.slice(
+        (safeFolderPage - 1) * FOLDERS_PER_PAGE,
+        safeFolderPage * FOLDERS_PER_PAGE
+      ),
+    [filteredSubjects, safeFolderPage]
+  );
+
+  const handleResetFolderFilters = () => {
+    setFolderSearchQuery("");
+    setFilterExamId("all");
+    setFolderCurrentPage(1);
   };
 
-  React.useEffect(() => {
-    if (selectedSubjectFolder) {
-      fetchQuestions(1, selectedTopicId);
-    } else {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuestionSearch(questionSearchQuery);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [questionSearchQuery]);
+
+  const fetchQuestions = useCallback(
+    async (page = 1, topicId: number | null = null, search = "", signal?: AbortSignal) => {
+      if (!selectedSubjectFolder || !currentSubjectObj) return;
+      const subjectParam = currentSubjectObj.uuid ?? currentSubjectObj.id;
+      if (!subjectParam) return;
+
+      setIsLoading(true);
+      try {
+        let url = `/api/questions?subject_id=${encodeURIComponent(String(subjectParam))}&page=${page}&per_page=15`;
+        if (topicId) {
+          url += `&topic_id=${topicId}`;
+        }
+        if (search.trim()) {
+          url += `&search=${encodeURIComponent(search.trim())}`;
+        }
+
+        const res = await fetch(url, { signal });
+        const data = await res.json();
+
+        if (res.ok && data.status && data.questions) {
+          const rawList = Array.isArray(data.questions.data)
+            ? data.questions.data
+            : Array.isArray(data.questions)
+            ? data.questions
+            : [];
+
+          const mapped = rawList.map((dbQ: any) => {
+            const sortedOptions = [...(dbQ.options || [])].sort(
+              (a: any, b: any) => a.option_index - b.option_index
+            );
+            const correctIndex = sortedOptions.findIndex(
+              (o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true
+            );
+            return {
+              id: String(dbQ.id),
+              questionText: dbQ.question_text,
+              options: sortedOptions.map((o: any) => o.option_text),
+              correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
+              explanation: dbQ.explanation,
+              subject: selectedSubjectFolder,
+              topic: dbQ.topic ? dbQ.topic.name : "General",
+              tags: dbQ.tags ? dbQ.tags.map((t: any) => t.tag_name) : []
+            };
+          });
+
+          setDbQuestions(mapped);
+          setCurrentPage(data.questions.current_page || page);
+          setTotalPages(data.questions.last_page || 1);
+          setTotalQuestions(data.questions.total ?? mapped.length);
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Failed to fetch questions:", err);
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [selectedSubjectFolder, currentSubjectObj]
+  );
+
+  useEffect(() => {
+    if (!selectedSubjectFolder) {
       setDbQuestions([]);
+      setTotalQuestions(0);
+      setTotalPages(1);
+      return;
     }
-  }, [selectedSubjectFolder, selectedTopicId]);
+
+    const controller = new AbortController();
+    fetchQuestions(currentPage, selectedTopicId, debouncedQuestionSearch, controller.signal);
+    return () => controller.abort();
+  }, [selectedSubjectFolder, currentPage, selectedTopicId, debouncedQuestionSearch, fetchQuestions]);
 
   // Creation Modals & Forms
   const [showCreateIndependentForm, setShowCreateIndependentForm] = useState(false);
@@ -239,7 +410,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
       const data = await response.json();
       if (response.ok && data.status) {
         setMessage(`Successfully updated MCQ Question #${activeEditIndependentId}`);
-        fetchQuestions(currentPage, selectedTopicId);
+        fetchQuestions(currentPage, selectedTopicId, debouncedQuestionSearch);
         setActiveEditIndependentId(null);
       } else {
         alert(data.message || "Failed to update question.");
@@ -258,7 +429,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
         });
         if (response.ok) {
           setMessage(`Successfully deleted MCQ Question #${id}`);
-          fetchQuestions(currentPage, selectedTopicId);
+          fetchQuestions(currentPage, selectedTopicId, debouncedQuestionSearch);
         } else {
           alert("Failed to delete question.");
         }
@@ -273,17 +444,13 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     e.preventDefault();
     if (!newIndQuestionText.trim() || !selectedSubjectFolder) return;
 
-    const currentSubjectObj = dbSubjects.find(
-      (s) => s.name.toLowerCase() === selectedSubjectFolder.toLowerCase()
-    );
-
     if (!currentSubjectObj) {
       alert(`Subject '${selectedSubjectFolder}' not found in database.`);
       return;
     }
 
     const payload = {
-      subject_id: currentSubjectObj.uuid,
+      subject_id: currentSubjectObj.uuid ?? currentSubjectObj.id,
       questions: [
         {
           questionText: newIndQuestionText,
@@ -313,9 +480,15 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
         setNewIndQuestionText("");
         setNewIndOptions(["", "", "", ""]);
         setNewIndExplanation("");
+        setNewIndTags([]);
+        setNewIndTagInput("");
         setShowCreateIndependentForm(false);
         setMessage(`Successfully added live MCQ to ${selectedSubjectFolder} Folder Pool!`);
-        fetchQuestions(1, selectedTopicId);
+        if (currentPage !== 1) {
+          setCurrentPage(1);
+        } else {
+          fetchQuestions(1, selectedTopicId, debouncedQuestionSearch);
+        }
       } else {
         alert(responseData.message || "Failed to add question.");
       }
@@ -325,21 +498,8 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     }
   };
 
-  // Derive topics from DB (filter by current selected subject)
-  const currentSubjectDbObj = dbSubjects.find(
-    (s) => s.name?.toLowerCase() === selectedSubjectFolder?.toLowerCase()
-  );
-  const currentSubjectTopics = dbTopics.filter(
-    (t) => t.subject_id === currentSubjectDbObj?.uuid || t.subject_id === currentSubjectDbObj?.id
-  );
-  const hasTopics = currentSubjectTopics.length > 0;
-
   const handleAdminBulkCSVSubmit = async () => {
     if (adminBulkParsedQuestions.length === 0 || !selectedSubjectFolder) return;
-
-    const currentSubjectObj = dbSubjects.find(
-      (s) => s.name.toLowerCase() === selectedSubjectFolder?.toLowerCase()
-    );
 
     if (!currentSubjectObj) {
       alert(`Subject '${selectedSubjectFolder}' not found in database.`);
@@ -349,7 +509,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     const topicValue = hasTopics ? adminBulkTopic : "General";
 
     const payload = {
-      subject_id: currentSubjectObj.uuid,
+      subject_id: currentSubjectObj.uuid ?? currentSubjectObj.id,
       questions: adminBulkParsedQuestions.map((q) => ({
         questionText: q.questionText,
         explanation: q.explanation,
@@ -376,11 +536,16 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
 
       if (response.ok && responseData.status) {
         const importedQuestions = responseData.questions.map((dbQ: any) => {
-          const correctIndex = dbQ.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
+          const sortedOptions = [...(dbQ.options || [])].sort(
+            (a: any, b: any) => a.option_index - b.option_index
+          );
+          const correctIndex = sortedOptions.findIndex(
+            (o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true
+          );
           return {
             id: String(dbQ.id),
             questionText: dbQ.question_text,
-            options: dbQ.options.sort((a: any, b: any) => a.option_index - b.option_index).map((o: any) => o.option_text),
+            options: sortedOptions.map((o: any) => o.option_text),
             correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
             explanation: dbQ.explanation,
             subject: selectedSubjectFolder,
@@ -393,6 +558,11 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
         setAdminBulkFileError("");
         setShowCreateIndependentForm(false);
         setMessage(`🚀 Successfully bulk uploaded and saved ${importedQuestions.length} MCQs into database pool under ${selectedSubjectFolder}!`);
+        if (currentPage !== 1) {
+          setCurrentPage(1);
+        } else {
+          fetchQuestions(1, selectedTopicId, debouncedQuestionSearch);
+        }
       } else {
         setMessage("");
         const errorMsg = responseData.message || "Failed to save questions.";
@@ -450,87 +620,176 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                 Click a syllabus folder to manage, search, and edit independent medical exam questions chronologically.
               </p>
             </div>
-            {/* Target Exam Focus Selector */}
-           
+          </div>
+
+          {/* Search & Exam Filter Bar */}
+          <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex flex-col md:flex-row items-center gap-3 justify-between">
+            <div className="flex flex-col md:flex-row items-center gap-3 w-full">
+              {/* Search Bar with Search Icon */}
+              <div className="relative w-full md:w-72">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={folderSearchQuery}
+                  onChange={(e) => {
+                    setFolderSearchQuery(e.target.value);
+                    setFolderCurrentPage(1);
+                  }}
+                  placeholder="Search subject folder or exam..."
+                  aria-label="Search subject folders"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition-colors font-sans"
+                />
+                {folderSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFolderSearchQuery("");
+                      setFolderCurrentPage(1);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Exam Filter Dropdown */}
+              <div className="relative w-full md:w-56">
+                <select
+                  value={filterExamId}
+                  onChange={(e) => {
+                    setFilterExamId(e.target.value);
+                    setFolderCurrentPage(1);
+                  }}
+                  aria-label="Filter by exam"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-200 focus:outline-none focus:border-violet-500 cursor-pointer font-sans appearance-none"
+                >
+                  <option value="all">All Exams</option>
+                  {dbExams.map((exam) => (
+                    <option key={exam.id} value={String(exam.id)}>
+                      {exam.name}
+                    </option>
+                  ))}
+                  {hasUnassignedSubjects && (
+                    <option value="unassigned">Unassigned Exam</option>
+                  )}
+                </select>
+                <Filter className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              {(folderSearchQuery || filterExamId !== "all") && (
+                <button
+                  type="button"
+                  onClick={handleResetFolderFilters}
+                  className="text-xs text-violet-400 hover:text-violet-300 font-bold flex items-center gap-1 transition-colors px-2 py-1 shrink-0 cursor-pointer"
+                  title="Reset Filters"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            <div className="text-[11px] font-semibold text-slate-400 shrink-0 self-end md:self-center font-mono">
+              Showing <span className="text-violet-400 font-bold">{paginatedSubjects.length}</span> of{" "}
+              <span className="text-slate-200 font-bold">{filteredSubjects.length}</span> folders
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {(() => {
-              // Filter DB subjects by selected exam mode
-              const mecUgExam = dbSubjects.length > 0
-                ? (() => {
-                    // Find the mec-ug exam id from the subjects' connected exams
-                    // We filter dbSubjects based on the adminTargetExam
-                    if (adminTargetExam === "mec-ug") {
-                      // Show subjects whose linked exam slug is "mec-ug"
-                      return dbSubjects.filter(s => {
-                        if (!s.exam_id) return false;
-                        const linkedExam = (window as any).__dbExams?.find?.((e: any) => e.id === s.exam_id);
-                        return linkedExam ? (linkedExam.slug === "mec-ug" || linkedExam.code === "mec-ug") : false;
-                      });
+            {paginatedSubjects.map((subObj) => {
+              const sub = subObj.name;
+              const subKey = String(subObj.uuid ?? subObj.id ?? "");
+              const linkedExam =
+                dbExams.find((e) => String(e.id) === String(subObj.exam_id ?? subObj.exam?.id)) ||
+                subObj.exam;
+              const qCount =
+                typeof subObj.questions_count === "number"
+                  ? subObj.questions_count
+                  : independentQuestions.filter(
+                      (q) =>
+                        (q.subjectId && subKey && String(q.subjectId) === subKey) ||
+                        q.subject?.toLowerCase() === sub?.toLowerCase()
+                    ).length;
+
+              return (
+                <button
+                  type="button"
+                  key={subObj.uuid || subObj.id || sub}
+                  onClick={() => {
+                    setSelectedSubjectFolder(sub);
+                    setSelectedSubjectId(subKey || null);
+                    setSelectedTopicId(null);
+                    setQuestionSearchQuery("");
+                    setDebouncedQuestionSearch("");
+                    setCurrentPage(1);
+                    setCreationMode("interactive");
+                    setAdminBulkParsedQuestions([]);
+                    setAdminBulkFileError("");
+                    // Set default topic from DB topics for this subject
+                    const subTopics = dbTopics.filter(
+                      (t) =>
+                        String(t.subject_id) === String(subObj.uuid) ||
+                        String(t.subject_id) === String(subObj.id)
+                    );
+                    if (subTopics.length > 0) {
+                      setNewIndTopic(subTopics[0].name);
+                      setAdminBulkTopic(subTopics[0].name);
                     } else {
-                      // Show subjects whose linked exam is NOT mec-ug
-                      return dbSubjects.filter(s => {
-                        if (!s.exam_id) return true;
-                        const linkedExam = (window as any).__dbExams?.find?.((e: any) => e.id === s.exam_id);
-                        return linkedExam ? !(linkedExam.slug === "mec-ug" || linkedExam.code === "mec-ug") : true;
-                      });
+                      setNewIndTopic("");
+                      setAdminBulkTopic("");
                     }
-                  })()
-                : [];
+                  }}
+                  className="text-left bg-slate-900 hover:bg-slate-855 border border-slate-800 hover:border-violet-500/50 p-5 rounded-2xl transition-all cursor-pointer group flex items-start gap-4 shadow-md"
+                >
+                  <div className="p-3 bg-amber-500/10 rounded-xl group-hover:bg-violet-500/10 text-amber-400 group-hover:text-violet-400 transition-colors shrink-0">
+                    <Folder className="w-6 h-6 fill-amber-400/10 group-hover:fill-violet-400/10" />
+                  </div>
+                  <div className="min-w-0 flex-1 py-1">
+                    <p className="text-sm font-bold text-white group-hover:text-violet-300 transition-colors truncate">
+                      {sub} Folder
+                    </p>
+                    {linkedExam?.name && (
+                      <span className="inline-block text-[10px] font-bold text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-md mt-1 truncate max-w-full">
+                        {linkedExam.name}
+                      </span>
+                    )}
+                    <p className="text-xs text-slate-400 mt-1">
+                      {qCount} {qCount === 1 ? "MCQ" : "MCQs"} cataloged
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 self-center transition-transform group-hover:translate-x-0.5 shrink-0" />
+                </button>
+              );
+            })}
 
-              const subjectsToShow = mecUgExam.length > 0 ? mecUgExam : dbSubjects;
-
-              return subjectsToShow.map((subObj) => {
-                const sub = subObj.name;
-                const qCount = totalQuestions > 0 && selectedSubjectFolder === sub ? totalQuestions : 0;
-                return (
-                  <button
-                    type="button"
-                    key={subObj.uuid || subObj.id || sub}
-                    onClick={() => {
-                      setSelectedSubjectFolder(sub);
-                      setCreationMode("interactive");
-                      setAdminBulkParsedQuestions([]);
-                      setAdminBulkFileError("");
-                      // Set default topic from DB topics for this subject
-                      const subTopics = dbTopics.filter(
-                        (t) => t.subject_id === subObj.uuid || t.subject_id === subObj.id
-                      );
-                      if (subTopics.length > 0) {
-                        setNewIndTopic(subTopics[0].name);
-                        setAdminBulkTopic(subTopics[0].name);
-                      } else {
-                        setNewIndTopic("");
-                        setAdminBulkTopic("");
-                      }
-                    }}
-                    className="text-left bg-slate-900 hover:bg-slate-855 border border-slate-800 hover:border-violet-500/50 p-5 rounded-2xl transition-all cursor-pointer group flex items-start gap-4 shadow-md"
-                  >
-                    <div className="p-3 bg-amber-500/10 rounded-xl group-hover:bg-violet-500/10 text-amber-400 group-hover:text-violet-400 transition-colors shrink-0">
-                      <Folder className="w-6 h-6 fill-amber-400/10 group-hover:fill-violet-400/10" />
-                    </div>
-                    <div className="min-w-0 flex-1 py-1">
-                      <p className="text-sm font-bold text-white group-hover:text-violet-300 transition-colors truncate">
-                        {sub} Folder
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {qCount} {qCount === 1 ? "MCQ" : "MCQs"} cataloged
-                      </p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-violet-400 self-center transition-transform group-hover:translate-x-0.5 shrink-0" />
-                  </button>
-                );
-              });
-            })()}
-            {dbSubjects.length === 0 && (
-              <div className="col-span-3 text-center py-12 text-slate-500">
+            {dbSubjects.length === 0 ? (
+              <div className="col-span-full text-center py-12 text-slate-500 bg-slate-900 border border-slate-800 border-dashed rounded-2xl">
                 <Folder className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p className="text-sm font-bold">No subjects found in database.</p>
                 <p className="text-xs mt-1">Add subjects from the Subjects tab first.</p>
               </div>
-            )}
+            ) : filteredSubjects.length === 0 ? (
+              <div className="col-span-full text-center py-12 text-slate-400 bg-slate-900 border border-slate-800 rounded-2xl space-y-2">
+                <Search className="w-10 h-10 mx-auto text-slate-500 opacity-60" />
+                <p className="text-sm font-bold text-white">No subject folders match your search or exam filter.</p>
+                <button
+                  type="button"
+                  onClick={handleResetFolderFilters}
+                  className="text-xs text-violet-400 hover:underline font-bold cursor-pointer"
+                >
+                  Clear Filters
+                </button>
+              </div>
+            ) : null}
           </div>
+
+          <PaginationBar
+            page={safeFolderPage}
+            total={totalFolderPages}
+            onPageChange={setFolderCurrentPage}
+          />
         </div>
       ) : (
         <div className="space-y-6">
@@ -541,6 +800,11 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                 type="button"
                 onClick={() => {
                   setSelectedSubjectFolder(null);
+                  setSelectedSubjectId(null);
+                  setSelectedTopicId(null);
+                  setQuestionSearchQuery("");
+                  setDebouncedQuestionSearch("");
+                  setCurrentPage(1);
                   setShowCreateIndependentForm(false);
                   setActiveEditIndependentId(null);
                 }}
@@ -548,11 +812,16 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
               >
                 ← Back to Folder Directories
               </button>
-              <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
+              <h3 className="text-lg font-extrabold text-white flex flex-wrap items-center gap-2">
                 <FolderOpen className="w-5 h-5 text-amber-400" />
                 <span>{selectedSubjectFolder} Folder Pool</span>
+                {currentSubjectExam?.name && (
+                  <span className="bg-violet-500/10 border border-violet-500/20 text-violet-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                    {currentSubjectExam.name}
+                  </span>
+                )}
                 <span className="bg-slate-850 border border-slate-755 text-slate-300 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">
-                  {independentQuestions.filter(q => q.subject === selectedSubjectFolder).length} Questions
+                  {totalQuestions} Questions
                 </span>
               </h3>
             </div>
@@ -561,7 +830,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenCSVEditorForSubject(selectedSubjectFolder)}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/10 cursor-pointer"
+                className="admin-button-success font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/10 cursor-pointer"
               >
                 <FileText className="w-4 h-4" />
                 <span>Edit Folder as CSV</span>
@@ -573,7 +842,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                     setShowCreateIndependentForm(true);
                     setCreationMode("interactive");
                   }}
-                  className="bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-violet-600/10 cursor-pointer"
+                  className="admin-button-primary font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 shadow-md shadow-violet-600/10 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>Create / Bulk Upload MCQ</span>
@@ -592,7 +861,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                     onClick={() => setCreationMode("interactive")}
                     className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                       creationMode === "interactive"
-                        ? "bg-violet-600 text-white shadow"
+                        ? "admin-button-primary shadow"
                         : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
@@ -603,7 +872,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                     onClick={() => setCreationMode("bulk")}
                     className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                       creationMode === "bulk"
-                        ? "bg-violet-600 text-white shadow"
+                        ? "admin-button-primary shadow"
                         : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
@@ -645,7 +914,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                           className="w-full bg-slate-955 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-bold"
                         >
                           <option value="">— Select Topic —</option>
-                          {currentSubjectTopics.map(t => (
+                          {currentTopics.map(t => (
                             <option key={t.id} value={t.name}>{t.name}</option>
                           ))}
                         </select>
@@ -753,7 +1022,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-6 py-2.5 rounded-xl transition-all shadow-md shadow-emerald-500/10 cursor-pointer flex items-center gap-1.5"
+                      className="admin-button-success font-black text-xs px-6 py-2.5 rounded-xl transition-all shadow-md shadow-emerald-500/10 cursor-pointer flex items-center gap-1.5"
                     >
                       <Save className="w-4 h-4" />
                       <span>Save & Add to Pool Directory</span>
@@ -773,7 +1042,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                         className="w-full bg-slate-955 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-bold"
                       >
                         <option value="">— Select Topic —</option>
-                        {currentSubjectTopics.map(t => (
+                        {currentTopics.map(t => (
                           <option key={t.id} value={t.name}>{t.name}</option>
                         ))}
                       </select>
@@ -807,7 +1076,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                         <button
                           type="button"
                           onClick={handleAdminBulkCSVSubmit}
-                          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] px-4 py-2 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                          className="admin-button-success font-black text-[11px] px-4 py-2 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Publish All parsed MCQs</span>
@@ -836,32 +1105,80 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
               )}
             </div>
           )}
-          {/* Topic Filter Bar */}
-          {currentTopics.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <span className="text-xs font-bold text-slate-400 shrink-0">Filter by Topic:</span>
-                <select
-                  value={selectedTopicId || ""}
+          {/* Search & Topic Filter Bar */}
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto flex-1">
+              {/* Question Search Bar with Search Icon */}
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={questionSearchQuery}
                   onChange={(e) => {
-                    const val = e.target.value;
-                    setSelectedTopicId(val ? Number(val) : null);
+                    setQuestionSearchQuery(e.target.value);
+                    setCurrentPage(1);
                   }}
-                  className="bg-slate-955 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-violet-500 font-bold w-full sm:w-auto min-w-[200px]"
+                  placeholder="Search questions in this folder..."
+                  aria-label="Search questions in folder"
+                  className="w-full bg-slate-955 border border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition-colors font-sans"
+                />
+                {questionSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuestionSearchQuery("");
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Clear question search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {currentTopics.length > 0 && (
+                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                  <span className="text-xs font-bold text-slate-400 shrink-0">Topic:</span>
+                  <select
+                    value={selectedTopicId || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedTopicId(val ? Number(val) : null);
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Filter by topic"
+                    className="bg-slate-955 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-violet-500 font-bold w-full sm:w-auto min-w-[180px]"
+                  >
+                    <option value="">All Topics</option>
+                    {currentTopics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {(questionSearchQuery || selectedTopicId !== null) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuestionSearchQuery("");
+                    setSelectedTopicId(null);
+                    setCurrentPage(1);
+                  }}
+                  className="text-xs text-violet-400 hover:text-violet-300 font-bold flex items-center gap-1 transition-colors px-2 py-1 shrink-0 cursor-pointer self-start sm:self-center"
                 >
-                  <option value="">All Topics</option>
-                  {currentTopics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                {isLoading ? "Loading questions..." : `Found ${totalQuestions} cataloged MCQs`}
-              </div>
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
-          )}
+            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
+              {isLoading ? "Loading questions..." : `Found ${totalQuestions} cataloged MCQs`}
+            </div>
+          </div>
 
           {/* Subject MCQs Chronological List */}
           <div className="space-y-4">
@@ -881,9 +1198,15 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
             ) : dbQuestions.length === 0 ? (
               <div className="text-center py-12 bg-slate-955 border border-slate-850 rounded-2xl">
                 <HelpCircle className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-                <p className="text-white text-sm font-bold">No Questions in this Topic/Folder</p>
+                <p className="text-white text-sm font-bold">
+                  {questionSearchQuery || selectedTopicId !== null
+                    ? "No Questions Match Your Search or Topic Filter"
+                    : "No Questions in this Topic/Folder"}
+                </p>
                 <p className="text-slate-400 text-xs mt-1">
-                  Click the create button above to add your first high-yield MCQ to {selectedSubjectFolder}!
+                  {questionSearchQuery || selectedTopicId !== null
+                    ? "Try adjusting your search query or clearing the active filters."
+                    : `Click the create button above to add your first high-yield MCQ to ${selectedSubjectFolder}!`}
                 </p>
               </div>
             ) : (
@@ -922,7 +1245,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                                   className="w-full bg-slate-955 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-violet-500 font-bold"
                                 >
                                   <option value="">— Select Topic —</option>
-                                  {currentSubjectTopics.map(t => (
+                                  {currentTopics.map(t => (
                                     <option key={t.id} value={t.name}>{t.name}</option>
                                   ))}
                                 </select>
@@ -1013,7 +1336,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                             <button
                               type="button"
                               onClick={handleSaveEditIndependentQuestion}
-                              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-6 py-2 rounded-xl transition-all shadow-md shadow-emerald-500/10 flex items-center gap-1.5"
+                              className="admin-button-success font-black text-xs px-6 py-2 rounded-xl transition-all shadow-md shadow-emerald-500/10 flex items-center gap-1.5"
                             >
                               <Save className="w-4 h-4" />
                               <span>Save Question Changes</span>
@@ -1044,7 +1367,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
                             </button>
                             <button
                               onClick={() => handleDeleteIndependentQuestion(q.id)}
-                              className="p-2 bg-red-500/10 hover:bg-red-650 hover:text-white text-red-400 rounded-lg transition-colors flex items-center gap-1 text-[10px] font-bold cursor-pointer"
+                              className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors flex items-center gap-1 text-[10px] font-bold cursor-pointer"
                               title="Delete Question"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1109,31 +1432,12 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
           </div>
 
           {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex justify-center items-center gap-2 pt-4 select-none">
-              <button
-                type="button"
-                disabled={currentPage === 1 || isLoading}
-                onClick={() => fetchQuestions(currentPage - 1, selectedTopicId)}
-                className="px-4 py-2 bg-slate-900 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-850 disabled:opacity-50 disabled:hover:border-slate-800 disabled:hover:bg-slate-900 text-xs text-white rounded-xl font-bold cursor-pointer transition-colors"
-              >
-                Previous
-              </button>
-              
-              <span className="text-xs font-bold text-slate-400 px-3 py-2 bg-slate-955 border border-slate-850 rounded-xl">
-                Page {currentPage} of {totalPages}
-              </span>
-
-              <button
-                type="button"
-                disabled={currentPage === totalPages || isLoading}
-                onClick={() => fetchQuestions(currentPage + 1, selectedTopicId)}
-                className="px-4 py-2 bg-slate-900 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-850 disabled:opacity-50 disabled:hover:border-slate-800 disabled:hover:bg-slate-900 text-xs text-white rounded-xl font-bold cursor-pointer transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          )}
+          <PaginationBar
+            page={currentPage}
+            total={totalPages}
+            disabled={isLoading}
+            onPageChange={setCurrentPage}
+          />
           </div>
         )}
       </div>

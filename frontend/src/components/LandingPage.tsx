@@ -5,9 +5,12 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { 
-  CMSContent, 
-  QuestionSet 
+  QuestionSet,
+  Exam
 } from "../types";
+import ExamImage from "./ExamImage";
+import { landingOptionKeys, readLandingContent } from "../landingContent";
+import type { PageObject } from "../pageContent";
 // Hardcoded imports removed as per DB-only requirement
 import { LeadershipCards } from "./LeadershipCards";
 import { 
@@ -51,104 +54,47 @@ import {
   Play
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { features } from "process";
 
 interface LandingPageProps {
-  cmsContent: CMSContent;
+  pageContent: PageObject;
+  pageAvailable: boolean;
+  pageLoading: boolean;
+  onReload: () => Promise<void>;
   onLoginClick: () => void;
   onSignUpClick: () => void;
   allSets?: QuestionSet[];
   darkMode?: boolean;
   onToggleTheme?: () => void;
-  dbExams?: any[];
+  dbExams?: Exam[];
   dbPackages?: any[];
   dbTeams?: any[];
   dbSubjects?: any[];
-  dbTopics?: any[];
 }
 
 type Tab = 'home' | 'features' | 'exams' | 'question_banks' | 'pricing' | 'refer' | 'about' | 'exam_detail';
 
-// Curated high quality academic & professional photo assets for target exams
-const EXAM_THUMBNAILS: Record<string, string> = {
-  "mec-ug": "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80",
-  "mec-pg": "https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=800&q=80",
-  "nmcle": "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80",
-  "nmcle-bds": "https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=800&q=80",
-  "mec-mds": "https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=800&q=80",
-  "loksewa": "https://images.unsplash.com/photo-1532938911079-1b06ac7ceec7?auto=format&fit=crop&w=800&q=80",
-  "loksewa-staff-nurse": "https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=800&q=80",
-  "loksewa-nursing-officer": "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80",
-  "nlen-pcl": "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&w=800&q=80",
-  "nlen-bsc": "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&w=800&q=80",
-  "ioe": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
-  "ioe-entrance": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
-  "mec-mph": "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80",
-  "mph-msph": "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80",
-  "loksewa-pho": "https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=800&q=80"
+const featureIcons: Record<string, typeof Clock> = {
+  clock: Clock,
+  braincircuit: BrainCircuit,
+  bookopen: BookOpen,
+  zap: Zap,
+  barchart3: BarChart3,
+  users: Users
 };
 
-interface GroupedSubject {
-  subjectName: string;
-  totalMarks: number;
-  topics: Array<{ name: string; marks: number }>;
-}
-
-/**
- * Helper to group subject weights into Subject Headings and bulleted Topics.
- * Supports keys formatted with '>' (e.g. "Physics > Modern Physics") or standalone subjects.
- */
-function getGroupedSubjectWeights(subjectWeights: Record<string, number>): GroupedSubject[] {
-  const map = new Map<string, GroupedSubject>();
-
-  for (const [key, weight] of Object.entries(subjectWeights)) {
-    if (key.includes(" > ")) {
-      const parts = key.split(" > ");
-      const subject = parts[0].trim();
-      const topic = parts.slice(1).join(" > ").trim();
-
-      if (!map.has(subject)) {
-        map.set(subject, {
-          subjectName: subject,
-          totalMarks: 0,
-          topics: []
-        });
-      }
-      const group = map.get(subject)!;
-      group.totalMarks += weight;
-      group.topics.push({ name: topic, marks: weight });
-    } else if (key.includes(" (CSQ)") || key.includes("(CSQ)")) {
-      const subject = key.replace(/\s*\(CSQ\)/g, "").trim();
-      const topicName = "Clinical Scenario-Based Questions (CSQ)";
-      if (!map.has(subject)) {
-        map.set(subject, {
-          subjectName: subject,
-          totalMarks: 0,
-          topics: []
-        });
-      }
-      const group = map.get(subject)!;
-      group.totalMarks += weight;
-      group.topics.push({ name: topicName, marks: weight });
-    } else {
-      if (!map.has(key)) {
-        map.set(key, {
-          subjectName: key,
-          totalMarks: weight,
-          topics: []
-        });
-      } else {
-        const group = map.get(key)!;
-        group.totalMarks += weight;
-      }
-    }
-  }
-
-  return Array.from(map.values());
+function matchesExam(set: QuestionSet, exam: Exam) {
+  if (set.exam_id != null) return String(set.exam_id) === String(exam.id);
+  const examType = set.examType.toLowerCase();
+  return [exam.id, exam.slug, exam.code].some(key =>
+    key != null && String(key).toLowerCase() === examType
+  );
 }
 
 export default function LandingPage({
-  cmsContent,
+  pageContent,
+  pageAvailable,
+  pageLoading,
+  onReload,
   onLoginClick,
   onSignUpClick,
   allSets = [],
@@ -157,8 +103,7 @@ export default function LandingPage({
   dbExams = [],
   dbPackages = [],
   dbTeams = [],
-  dbSubjects = [],
-  dbTopics = []
+  dbSubjects = []
 }: LandingPageProps) {
   // Theme state persistence in localStorage
   const [internalDarkMode, setInternalDarkMode] = useState<boolean>(() => {
@@ -189,8 +134,7 @@ export default function LandingPage({
   const [filterExam, setFilterExam] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [openFaqId, setOpenFaqId] = useState<string | null>("faq-1");
-  const [showTermsModal, setShowTermsModal] = useState(false);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [openPolicy, setOpenPolicy] = useState<"privacy" | "terms" | null>(null);
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
 
   // Interactive Hero Exam Simulator State
@@ -212,122 +156,32 @@ export default function LandingPage({
     return `${h}:${m}:${s}`;
   };
 
-  // Fallback Student Reviews / Testimonials
-  const testimonialsList = useMemo(() => {
-    if (cmsContent?.testimonials && cmsContent.testimonials.length > 0) {
-      return cmsContent.testimonials;
-    }
-    return [
-      {
-        id: "rev-1",
-        name: "Dr. Bikram Adhikari",
-        roleOrExam: "MECEE-PG Rank 4 (MD Radiology)",
-        rating: 5,
-        review: "PrepZaa was the single most valuable tool during my MECEE-PG preparation. The high-yield explanations, pathology breakdowns by Dr. Sunil Subedi, and subject analytics helped me secure Rank 4!",
-        verified: true,
-        date: "2026"
-      },
-      {
-        id: "rev-2",
-        name: "Dr. Sushma Thapa",
-        roleOrExam: "NMCLE Medical Licensing Cleared (First Attempt)",
-        rating: 5,
-        review: "The NMCLE past papers with AI Tutor rationales made revising clinical case scenarios so intuitive. I went into the examination hall feeling 100% confident!",
-        verified: true,
-        date: "2026"
-      },
-      {
-        id: "rev-3",
-        name: "Subash Poudel",
-        roleOrExam: "IOE Engineering Entrance Rank 12 (Pulchowk)",
-        rating: 5,
-        review: "The Physics and Chemistry question bank with step-by-step problem solving helped me build phenomenal speed and accuracy for Pulchowk IOE entrance.",
-        verified: true,
-        date: "2026"
-      },
-      {
-        id: "rev-4",
-        name: "Anjali Shrestha",
-        roleOrExam: "Loksewa Staff Nurse 5th Level (Rank 1)",
-        rating: 5,
-        review: "PrepZaa's provincial PSC sets for Bagmati and Koshi were identical to actual exam pattern questions. Essential for all Loksewa nurse aspirants!",
-        verified: true,
-        date: "2026"
-      }
-    ];
-  }, [cmsContent]);
+  const content = useMemo(() => readLandingContent(pageContent), [pageContent]);
+  const brandName = content.brandName;
+  const testimonialsList = content.testimonials;
+  const faqsList = content.faqs;
+  const heroHighlightIndex = content.heroHighlight ? content.heroTitle.indexOf(content.heroHighlight) : -1;
 
   useEffect(() => {
+    if (testimonialsList.length < 2) return;
     const timer = setInterval(() => {
       setActiveTestimonialIdx((prev) => (prev + 1) % testimonialsList.length);
     }, 6000);
     return () => clearInterval(timer);
   }, [testimonialsList.length]);
 
-  // Fallback FAQs
-  const faqsList = useMemo(() => {
-    if (cmsContent?.faqs && cmsContent.faqs.length > 0) {
-      return cmsContent.faqs;
-    }
-    return [
-      {
-        id: "faq-1",
-        question: "How are PrepZaa question banks aligned with official MEC & NMCLE syllabi?",
-        answer: "All question sets, past papers, and mock exams on PrepZaa are meticulously audited and curated by our medical editorial team led by Founder Dr. Sunil Subedi according to the official syllabus blueprints released by the Medical Education Commission (MEC), Nepal Medical Council (NMC), and Public Service Commission (Loksewa).",
-        category: "Syllabus & Coverage"
-      },
-      {
-        id: "faq-2",
-        question: "Can I practice question sets on mobile devices?",
-        answer: "Yes! PrepZaa is fully responsive and optimized for smartphones, tablets, and laptops. You can practice timed MCQs, view high-yield notes, and read AI explanations on any browser smoothly.",
-        category: "Platform Access"
-      },
-      {
-        id: "faq-3",
-        question: "How does the AI Medical Tutor assist during practice?",
-        answer: "Whenever you solve a question, our AI Tutor provides instant pathophysiological breakdowns, comparative differential diagnosis tables, rate-limiting enzyme mechanics, and memory mnemonics tailored specifically to your answer choices.",
-        category: "AI Tutor & Rationales"
-      },
-      {
-        id: "faq-4",
-        question: "What payment methods are supported for subscription in Nepal?",
-        answer: "We support instant local digital payments via eSewa, Khalti, IME Pay, Fonepay QR, and direct Nepalese bank transfers with automated activation.",
-        category: "Payments & Pricing"
-      },
-      {
-        id: "faq-5",
-        question: "Are there free trial modules or past papers available?",
-        answer: "Yes! PrepZaa provides free past year papers and mock tests for every target exam (MECEE-PG, NMCLE, MECEE-BL, IOE, Loksewa) so candidates can test the platform before upgrading to Premium.",
-        category: "Free Access"
-      },
-      {
-        id: "faq-6",
-        question: "How does the Referral Loyalty Scheme work?",
-        answer: "When you invite friends using your personal referral code, you earn free days of Premium Pro access and cashback rewards whenever your referral registers or subscribes.",
-        category: "Referral & Rewards"
-      }
-    ];
-  }, [cmsContent]);
-
-  // Comprehensive multi-disciplinary target exams from DB
-  const targetExams = useMemo(() => {
-    if (dbExams && Array.isArray(dbExams) && dbExams.length > 0) {
-      return dbExams.map(exam => ({
-        id: String(exam.id),
-        name: exam.name,
-        shortName: exam.name,
-        category: "All",
-        isLive: true,
-        slug: exam.slug,
-        description: exam.description
-      }));
-    }
-    
-    // Fallback if dbExams is empty
-    return [
-      { id: "mec-pg", name: "MECEE-PG MD/MS", shortName: "MECEE PG", category: "Medical PG", isLive: true, description: "Official syllabus blueprint.", slug: "mec-pg" }
-    ];
-  }, [dbExams]);
+  const targetExams = useMemo(() => dbExams.filter(exam => exam.status !== "inactive").map(exam => ({
+    ...exam, id: String(exam.id)
+  })), [dbExams]);
+  const activeTeam = dbTeams.filter(member => member.status !== "inactive");
+  const leadership = activeTeam.filter(member => member.type === "core").map(member => ({
+    ...member,
+    role: member.designation || member.role || "",
+    avatar: member.image || member.avatarUrl || "",
+    institution: member.hospital || member.institution || ""
+  }));
+  const editors = activeTeam.filter(member => member.type === "chief_editor");
+  const advisors = activeTeam.filter(member => member.type === "special_thanks");
 
   // Derived question sets directly from DB
   const questionSetsPool = useMemo(() => {
@@ -338,29 +192,17 @@ export default function LandingPage({
   const filteredSets = useMemo(() => {
     return questionSetsPool.filter(set => {
       const targetConfig = targetExams.find(e => e.id === filterExam);
-      const targetSlug = targetConfig?.slug?.toLowerCase() || filterExam;
-      const setExamType = String(set.examType || "").toLowerCase();
-      
-      const matchesExam = filterExam === 'all' || 
-                          setExamType === filterExam.toLowerCase() || 
-                          setExamType === targetSlug || 
-                          (targetSlug === 'mec-ug' && set.id.toLowerCase().startsWith('mec-ug')) || 
-                          (targetSlug === 'mec-pg' && set.id.toLowerCase().startsWith('mec-pg'));
+      const matchesTarget = filterExam === 'all' || (targetConfig && matchesExam(set, targetConfig));
       const matchesSearch = !searchQuery || 
         set.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
         (set.subcategory && set.subcategory.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (set.yearOrDate && set.yearOrDate.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesExam && matchesSearch;
+      return matchesTarget && matchesSearch;
     });
   }, [questionSetsPool, filterExam, searchQuery, targetExams]);
 
-  // Robust exam config lookup
-  const selectedExamConfig = useMemo(() => {
-    return targetExams.find(c => c.id === selectedExamId) || targetExams[0];
-  }, [selectedExamId, targetExams]);
-
   const selectedExamMeta = useMemo(() => {
-    return targetExams.find(e => e.id === selectedExamId) || targetExams[0];
+    return targetExams.find(exam => exam.id === selectedExamId || exam.slug === selectedExamId) || targetExams[0];
   }, [targetExams, selectedExamId]);
 
   const handleOpenExamDetail = (examId: string) => {
@@ -370,16 +212,16 @@ export default function LandingPage({
   };
 
   const navLinks = [
-    { id: 'features', label: 'Features' },
-    { id: 'exams', label: 'Exams & Syllabus' },
-    { id: 'question_banks', label: 'Question Banks' },
-    { id: 'pricing', label: 'Pricing' },
-    { id: 'refer', label: 'Refer & Reward' },
-    { id: 'about', label: 'About Us' }
-  ];
+    { id: 'features', label: content.navFeatures },
+    { id: 'exams', label: content.navExams },
+    { id: 'question_banks', label: content.navQuestionBanks },
+    { id: 'pricing', label: content.navPricing },
+    { id: 'refer', label: content.navReferral },
+    { id: 'about', label: content.navAbout }
+  ].filter(link => link.label);
 
   return (
-    <div className={`min-h-screen font-sans transition-colors duration-200 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+    <div data-theme={isDark ? "dark" : "light"} className={`public-landing min-h-screen font-sans transition-colors duration-200 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       {/* 1. TOP STICKY NAVBAR */}
       <header className={`sticky top-0 z-50 border-b backdrop-blur-md transition-colors duration-200 ${
@@ -387,26 +229,27 @@ export default function LandingPage({
           ? 'bg-slate-950/85 border-slate-800/80 text-white' 
           : 'bg-white/90 border-slate-200 text-slate-900 shadow-sm'
       }`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 flex items-center justify-between gap-3 py-2">
           
           {/* Brand Logo */}
           <button 
             onClick={() => { setActiveTab('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            className="flex items-center gap-2.5 text-left group focus:outline-none"
+            aria-label={brandName || "Home"}
+            className="group flex min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="w-10 h-10 bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 shrink-0 bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
               <Stethoscope className="w-6 h-6 text-slate-900" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-xl tracking-tight leading-tight">
-                  {cmsContent?.brandName?.toLowerCase() === "prepzaa" ? (
+                <span className="break-words font-extrabold text-lg sm:text-xl tracking-tight leading-tight">
+                  {brandName.toLowerCase() === "prepzaa" ? (
                     <>
                       <span className={isDark ? "text-white" : "text-slate-900"}>Prep</span>
                       <span className="text-emerald-500">Zaa</span>
                     </>
                   ) : (
-                    <span className={isDark ? "text-white" : "text-slate-900"}>{cmsContent?.brandName || "PrepZaa"}</span>
+                    <span className={isDark ? "text-white" : "text-slate-900"}>{brandName}</span>
                   )}
                 </span>
               </div>
@@ -414,7 +257,7 @@ export default function LandingPage({
           </button>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden xl:flex flex-wrap items-center justify-center gap-1">
             {navLinks.map(link => {
               const isActive = activeTab === link.id;
               return (
@@ -441,7 +284,7 @@ export default function LandingPage({
           </nav>
 
           {/* Right Header Controls: Theme Switcher, Log In, Sign Up */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* Theme Toggle Button (Persists across navigation) */}
             <button
               onClick={toggleTheme}
@@ -459,27 +302,29 @@ export default function LandingPage({
             {/* Log In Button */}
             <button
               onClick={onLoginClick}
-              className={`px-3.5 sm:px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+              className={`hidden sm:inline-flex max-w-40 px-3.5 sm:px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
                 isDark
                   ? 'border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 hover:text-white'
                   : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-950 shadow-sm'
               }`}
             >
-              Log In
+              {content.headerLoginButton || "Log In"}
             </button>
 
             {/* Sign Up CTA Button */}
             <button
               onClick={onSignUpClick}
-              className="px-4 sm:px-5 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-slate-950 hover:from-emerald-400 hover:to-teal-400 shadow-md shadow-emerald-500/25 transition-all transform hover:-translate-y-0.5"
+              className="hidden sm:inline-flex max-w-40 px-4 sm:px-5 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-slate-950 hover:from-emerald-400 hover:to-teal-400 shadow-md shadow-emerald-500/25 transition-all transform hover:-translate-y-0.5"
             >
-              Sign Up
+              {content.headerSignupButton || "Sign Up"}
             </button>
 
             {/* Mobile Menu Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className={`p-2 lg:hidden rounded-xl border ${
+              aria-label="Toggle navigation"
+              aria-expanded={mobileMenuOpen}
+              className={`p-2 xl:hidden rounded-xl border ${
                 isDark ? 'bg-slate-900 border-slate-800 text-slate-300' : 'bg-white border-slate-300 text-slate-800'
               }`}
             >
@@ -495,7 +340,7 @@ export default function LandingPage({
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className={`lg:hidden border-b px-4 py-3 space-y-1 ${
+              className={`xl:hidden border-b px-4 py-3 space-y-1 ${
                 isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200 shadow-lg'
               }`}
             >
@@ -523,13 +368,13 @@ export default function LandingPage({
                     isDark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-300 bg-white text-slate-800'
                   }`}
                 >
-                  Log In
+                  {content.headerLoginButton || "Log In"}
                 </button>
                 <button 
                   onClick={() => { setMobileMenuOpen(false); onSignUpClick(); }}
                   className="flex-1 py-2 text-center text-sm font-bold rounded-lg bg-emerald-500 text-slate-950"
                 >
-                  Sign Up Free
+                  {content.headerSignupButton || "Sign Up"}
                 </button>
               </div>
             </motion.div>
@@ -538,7 +383,7 @@ export default function LandingPage({
       </header>
 
       {/* 2. FULL WIDTH HERO SECTION (TAB: HOME) */}
-      {activeTab === 'home' && (
+      {pageAvailable && activeTab === 'home' && (
         <section className={`w-full border-b transition-colors relative overflow-hidden ${
           isDark 
             ? 'bg-[#090d16] border-slate-800 text-slate-100' 
@@ -560,7 +405,7 @@ export default function LandingPage({
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left Column: Headlines, Subtitle, CTAs & Micro Trust */}
-              <div className="lg:col-span-7 space-y-6 text-left">
+              <div className="min-w-0 lg:col-span-7 space-y-6 text-left">
                 {/* Eyebrow Pill */}
                 <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${
                   isDark
@@ -568,26 +413,18 @@ export default function LandingPage({
                     : 'bg-teal-50 border border-teal-200 text-teal-800'
                 }`}>
                   <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
-                  <span>2026 Official Syllabus & Blueprint Aligned</span>
+                  <span>{content.heroEyebrow}</span>
                 </div>
 
                 {/* Hero Title */}
                 <h1 className={`text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight font-display ${
                   isDark ? 'text-white' : 'text-slate-900'
                 }`}>
-                  {cmsContent?.heroTitle ? (
-                    <span dangerouslySetInnerHTML={{ 
-                      __html: cmsContent.heroTitle.replace(
-                        'Precision High-Yield MCQs', 
-                        `<span class="${isDark ? 'text-teal-400' : 'text-teal-700'}">Precision High-Yield MCQs</span>`
-                      ) 
-                    }} />
-                  ) : (
+                  {heroHighlightIndex === -1 ? content.heroTitle : (
                     <>
-                      Master Your Medical & Licensing Exams with{" "}
-                      <span className={isDark ? 'text-teal-400' : 'text-teal-700'}>
-                        Precision High-Yield MCQs
-                      </span>
+                      {content.heroTitle.slice(0, heroHighlightIndex)}
+                      <span className={isDark ? 'text-teal-400' : 'text-teal-700'}>{content.heroHighlight}</span>
+                      {content.heroTitle.slice(heroHighlightIndex + content.heroHighlight.length)}
                     </>
                   )}
                 </h1>
@@ -596,7 +433,7 @@ export default function LandingPage({
                 <p className={`text-base sm:text-lg leading-relaxed max-w-xl font-normal ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}>
-                  {cmsContent?.heroDescription || "Nepal's premier preparation arena for MECEE-PG, NMCLE, NLEN, and Loksewa. Timed simulations, instant AI pathophysiological breakdowns, and verified blueprints."}
+                  {content.heroDescription}
                 </p>
 
                 {/* Action Buttons */}
@@ -605,7 +442,7 @@ export default function LandingPage({
                     onClick={onSignUpClick}
                     className="px-6 py-3.5 rounded-lg font-semibold bg-teal-600 hover:bg-teal-700 text-white shadow-sm flex items-center justify-center gap-2 text-sm sm:text-base transition-all active:scale-[0.98]"
                   >
-                    <span>Start Free Practice</span>
+                    <span>{content.heroPrimaryButton}</span>
                     <ArrowRight className="w-4 h-4 text-white" />
                   </button>
 
@@ -618,7 +455,7 @@ export default function LandingPage({
                     }`}
                   >
                     <BookOpen className={`w-4 h-4 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                    <span>Explore Target Exams</span>
+                    <span>{content.heroSecondaryButton}</span>
                   </button>
                 </div>
 
@@ -628,21 +465,21 @@ export default function LandingPage({
                 }`}>
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                    <span>Free trial modules</span>
+                    <span>{content.freeTrialLabel}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                    <span>Official past questions</span>
+                    <span>{content.officialQuestionsLabel}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                    <span>No credit card required</span>
+                    <span>{content.noCardLabel}</span>
                   </div>
                 </div>
               </div>
 
               {/* Right Column: Live Interactive Exam Simulation Card */}
-              <div className="lg:col-span-5 relative">
+              <div className="min-w-0 lg:col-span-5 relative">
                 {/* Floating Micro-Badge Top Right */}
                 <div className={`absolute -top-3 -right-2 hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-lg backdrop-blur-md z-20 ${
                   isDark
@@ -650,7 +487,7 @@ export default function LandingPage({
                     : 'bg-white border border-amber-200 text-amber-800'
                 }`}>
                   <Flame className={`w-3.5 h-3.5 ${isDark ? 'text-amber-400 fill-amber-400' : 'text-amber-600 fill-amber-600'}`} />
-                  <span>14-Day Study Streak</span>
+                  <span>{content.studyStreakLabel}</span>
                 </div>
 
                 {/* Main Simulator Card */}
@@ -668,20 +505,20 @@ export default function LandingPage({
                         <span className={`text-[11px] font-bold uppercase tracking-wider ${
                           isDark ? 'text-teal-400' : 'text-teal-700'
                         }`}>
-                          NMCLE / MECEE-PG
+                          {content.demoExam}
                         </span>
                         <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium border ${
                           isDark
                             ? 'bg-teal-950 text-teal-300 border-teal-800/60'
                             : 'bg-teal-50 text-teal-800 border-teal-200'
                         }`}>
-                          CSQ High-Yield
+                          {content.demoTopic}
                         </span>
                       </div>
                       <div className={`text-xs font-medium ${
                         isDark ? 'text-slate-400' : 'text-slate-500'
                       }`}>
-                        Question 14 of 200
+                        {content.demoProgress}
                       </div>
                     </div>
 
@@ -701,20 +538,15 @@ export default function LandingPage({
                     <p className={`text-xs sm:text-sm font-medium leading-relaxed ${
                       isDark ? 'text-slate-100' : 'text-slate-900'
                     }`}>
-                      A 52-year-old male presents with diaphoresis and severe retrosternal chest pain radiating to his left jaw. ECG reveals ST-segment elevation in leads <span className={`font-semibold ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>II, III, and aVF</span>. Which coronary artery is most likely occluded?
+                      {content.demoQuestion}
                     </p>
                   </div>
 
                   {/* Options (Interactive!) */}
                   <div className="space-y-2">
-                    {[
-                      { id: 0, letter: "A", text: "Left Anterior Descending Artery (LAD)" },
-                      { id: 1, letter: "B", text: "Right Coronary Artery (RCA)" },
-                      { id: 2, letter: "C", text: "Left Circumflex Artery (LCx)" },
-                      { id: 3, letter: "D", text: "Left Main Coronary Artery (LMCA)" },
-                    ].map(opt => {
-                      const isSelected = heroSelectedOption === opt.id;
-                      const isCorrect = opt.id === 1;
+                    {landingOptionKeys.map((key, index) => {
+                      const isSelected = heroSelectedOption === index;
+                      const isCorrect = index === content.demoCorrectOption;
 
                       let btnStyle = isDark
                         ? "border-slate-800 bg-slate-950 hover:bg-slate-800/80 text-slate-200 hover:border-slate-700"
@@ -757,19 +589,19 @@ export default function LandingPage({
 
                       return (
                         <button
-                          key={opt.id}
+                          key={key}
                           type="button"
                           onClick={() => {
-                            setHeroSelectedOption(opt.id);
+                            setHeroSelectedOption(index);
                             setHeroSubmitted(true);
                           }}
                           className={`w-full p-2.5 sm:p-3 rounded-lg border text-left text-xs sm:text-sm font-medium transition-all flex items-center justify-between gap-3 ${btnStyle}`}
                         >
                           <div className="flex items-center gap-2.5">
                             <span className={`w-6 h-6 rounded-md border flex items-center justify-center text-xs shrink-0 transition-colors ${badgeStyle}`}>
-                              {opt.letter}
+                              {String.fromCharCode(65 + index)}
                             </span>
-                            <span className="leading-snug">{opt.text}</span>
+                            <span className="min-w-0 break-words leading-snug">{content[key]}</span>
                           </div>
                           {heroSubmitted && isCorrect && (
                             <CheckCircle2 className={`w-4 h-4 shrink-0 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
@@ -795,11 +627,11 @@ export default function LandingPage({
                           AI Medical Tutor Rationale
                         </span>
                         <span className={`text-[11px] font-mono ${isDark ? 'text-teal-400' : 'text-teal-700'}`}>
-                          High Yield: 95%
+                          {content.demoYield}
                         </span>
                       </div>
                       <p className={`leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
-                        {heroSelectedOption === 1 ? (
+                        {heroSelectedOption === content.demoCorrectOption ? (
                           <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
                             Correct!{" "}
                           </span>
@@ -808,25 +640,13 @@ export default function LandingPage({
                             Incorrect.{" "}
                           </span>
                         )}
-                        Leads II, III, and aVF monitor the inferior myocardial wall. The inferior wall is supplied by the Posterior Descending Artery (PDA), which arises from the <strong>Right Coronary Artery (RCA)</strong> in ~85-90% of right-dominant individuals.
+                        {content.demoExplanation}
                       </p>
                       <div className={`pt-1 flex items-center justify-between border-t text-[11px] ${
                         isDark ? 'border-teal-900/60' : 'border-teal-200'
                       }`}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHeroSelectedOption(null);
-                            setHeroSubmitted(false);
-                          }}
-                          className={`font-semibold underline ${
-                            isDark ? 'text-teal-400 hover:text-teal-300' : 'text-teal-700 hover:text-teal-900'
-                          }`}
-                        >
-                          Reset & Try Another
-                        </button>
                         <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
-                          Cardiology Blueprint (15 Qs)
+                          {content.demoBlueprint}
                         </span>
                       </div>
                     </div>
@@ -838,9 +658,9 @@ export default function LandingPage({
                     }`}>
                       <span className="flex items-center gap-1">
                         <Sparkles className={`w-3 h-3 ${isDark ? 'text-amber-400' : 'text-amber-600'}`} />
-                        Click an option above to test the live simulator
+                        {content.demoInstructions}
                       </span>
-                      <span className="font-mono">Exam Mode</span>
+                      <span className="font-mono">{content.demoModeLabel}</span>
                     </div>
                   )}
                 </div>
@@ -852,7 +672,7 @@ export default function LandingPage({
                     : 'bg-white border border-teal-200 text-teal-800'
                 }`}>
                   <CheckCircle2 className={`w-3.5 h-3.5 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                  <span>95.2% Peer Pass Rate</span>
+                  <span>{content.passRateBadge}</span>
                 </div>
               </div>
             </div>
@@ -861,48 +681,48 @@ export default function LandingPage({
             <div className={`mt-10 pt-6 border-t flex flex-col md:flex-row items-center justify-between gap-6 ${
               isDark ? 'border-slate-800' : 'border-slate-200'
             }`}>
-              <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
+              <div className="flex items-center gap-2 overflow-x-auto w-full min-w-0 md:w-auto pb-1 md:pb-0 scrollbar-none">
                 <span className={`text-xs font-bold uppercase tracking-wider shrink-0 mr-1 ${
                   isDark ? 'text-slate-400' : 'text-slate-500'
                 }`}>
-                  Target Blueprints:
+                  {content.blueprintsLabel}
                 </span>
-                {['MECEE-PG', 'MECEE-UG', 'NMCLE', 'NLEN', 'Loksewa Health', 'IOE Entrance'].map((examName) => (
+                {targetExams.map(exam => (
                   <span 
-                    key={examName}
+                    key={exam.id}
                     className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap border ${
                       isDark
                         ? 'bg-slate-900 border-slate-800 text-slate-300'
                         : 'bg-white border-slate-200 text-slate-700 shadow-xs'
                     }`}
                   >
-                    {examName}
+                    {exam.name}
                   </span>
                 ))}
               </div>
 
-              <div className={`flex items-center gap-6 text-xs sm:text-sm font-medium shrink-0 ${
+              <div className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs sm:text-sm font-medium ${
                 isDark ? 'text-slate-300' : 'text-slate-600'
               }`}>
                 <div className="flex items-center gap-1.5">
                   <span className={`font-bold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    25,000+
+                    {content.questionCount}
                   </span>
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Verified MCQs</span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{content.questionCountLabel}</span>
                 </div>
                 <div className={`h-3 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
                 <div className="flex items-center gap-1.5">
                   <span className={`font-bold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    18,500+
+                    {content.studentCount}
                   </span>
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Aspirants</span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{content.studentCountLabel}</span>
                 </div>
                 <div className={`h-3 w-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
                 <div className="flex items-center gap-1.5">
                   <span className={`font-bold tabular-nums ${isDark ? 'text-teal-400' : 'text-teal-700'}`}>
-                    95.2%
+                    {content.passRate}
                   </span>
-                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Pass Rate</span>
+                  <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{content.passRateLabel}</span>
                 </div>
               </div>
             </div>
@@ -910,7 +730,17 @@ export default function LandingPage({
         </section>
       )}
 
-      {/* 3. MAIN TAB CONTENT */}
+      {!pageAvailable && (
+        <main className="mx-auto max-w-xl px-4 py-20 text-center">
+          {pageLoading ? <p role="status">Loading page…</p> : (
+            <div className="space-y-3">
+              <p role="status">Landing page content is unavailable.</p>
+              <button type="button" onClick={() => void onReload()} className="font-semibold underline">Retry</button>
+            </div>
+          )}
+        </main>
+      )}
+      {pageAvailable && <>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         
         {/* ======================= TAB: HOME / LANDING ======================= */}
@@ -922,15 +752,15 @@ export default function LandingPage({
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                 <div>
                   <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    Explore Target Competitive Exams
+                    {content.examSectionTitle}
                   </h2>
                   <p className={`text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Select an exam below to inspect syllabus weightages, subject marks, past papers, and specialized mock sets.
+                    {content.examSectionDescription}
                   </p>
                 </div>
                 <button
                   onClick={() => { setActiveTab('exams'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className="text-emerald-500 hover:text-emerald-400 font-bold text-sm inline-flex items-center gap-1"
+                  className="landing-link font-bold text-sm inline-flex items-center gap-1"
                 >
                   View all {targetExams.length} exams <ChevronRight className="w-4 h-4" />
                 </button>
@@ -938,7 +768,6 @@ export default function LandingPage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {targetExams.slice(0, 6).map(exam => {
-                  const thumb = EXAM_THUMBNAILS[exam.id] || EXAM_THUMBNAILS["mec-pg"];
                   return (
                     <div
                       key={exam.id}
@@ -948,19 +777,15 @@ export default function LandingPage({
                       }`}
                     >
                       <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-                        <img 
-                          src={thumb} 
-                          alt={exam.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                          referrerPolicy="no-referrer"
+                        <ExamImage
+                          image={exam.image}
+                          fallback={<BookOpen aria-hidden className="absolute inset-0 m-auto size-12 text-slate-500" />}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                         {/* High-contrast gradient overlay ensuring crystal clear text visibility in all themes */}
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
-                        <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
-                          {exam.category}
-                        </span>
                         <div className="absolute bottom-3 left-3 right-3">
-                          <h3 className="text-lg font-extrabold text-white !text-white leading-snug drop-shadow-md">
+                          <h3 className="text-lg font-extrabold text-white  leading-snug drop-shadow-md">
                             {exam.name}
                           </h3>
                         </div>
@@ -968,11 +793,11 @@ export default function LandingPage({
 
                       <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                         <p className={`text-xs line-clamp-2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                          {cmsContent?.examDescriptions?.[exam.id] || "Comprehensive past papers, simulated full-length mocks, and subject-wise mastery sets."}
+                          {exam.description}
                         </p>
                         
                         <div className="pt-2 border-t flex items-center justify-between text-xs font-bold text-emerald-500">
-                          <span>View Syllabus & Question Sets</span>
+                          <span>{content.examCardButton}</span>
                           <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                         </div>
                       </div>
@@ -987,17 +812,17 @@ export default function LandingPage({
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                 <div>
                   <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    Popular Question Banks & Mock Papers
+                    {content.questionBankTitle}
                   </h2>
                   <p className={`text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Practice full board mocks with countdown timers, negative marking, and instant AI explanations.
+                    {content.questionBankDescription}
                   </p>
                 </div>
                 <button
                   onClick={() => { setActiveTab('question_banks'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className="text-emerald-500 hover:text-emerald-400 font-bold text-sm inline-flex items-center gap-1"
+                  className="landing-link font-bold text-sm inline-flex items-center gap-1"
                 >
-                  Explore all question sets <ChevronRight className="w-4 h-4" />
+                  {content.allQuestionSetsButton} <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
@@ -1015,10 +840,6 @@ export default function LandingPage({
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                           {set.examType ? set.examType.toUpperCase() : "MOCK SET"}
                         </span>
-                        <div className="flex items-center gap-1 text-[11px] text-amber-500 font-bold">
-                          <Flame className="w-3.5 h-3.5 fill-amber-500" />
-                          <span>High Yield</span>
-                        </div>
                       </div>
 
                       <h4 className="font-bold text-base leading-snug group-hover:text-emerald-500 transition-colors">
@@ -1026,16 +847,18 @@ export default function LandingPage({
                       </h4>
 
                       <p className={`text-xs line-clamp-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                        {set.description || "Simulated test with timer constraints and full in-depth answer rationales."}
+                        {set.description}
                       </p>
                     </div>
 
                     <div className="pt-4 mt-3 border-t flex items-center justify-between">
                       <div className={`flex items-center gap-3 text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        <span className="flex items-center gap-1">
-                          <BookOpen className="w-3.5 h-3.5" />
-                          {set.questions?.length || 100} Qs
-                        </span>
+                        {(set.questionCount ?? set.questions.length) > 0 && (
+                          <span className="flex items-center gap-1">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            {set.questionCount ?? set.questions.length} MCQs
+                          </span>
+                        )}
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
                           {set.durationMinutes || 60}m
@@ -1051,175 +874,182 @@ export default function LandingPage({
             </div>
 
             {/* ======================= STUDENT REVIEWS SECTION ======================= */}
-            <div className="space-y-6 pt-4">
-              <div className="text-center max-w-2xl mx-auto space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span>4.9/5 Rating from 2,500+ Nepalese Candidates</span>
-                </div>
-                <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Student Reviews & Success Stories
-                </h2>
-                <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Read how top rank holders and licensing candidates achieved their dream ranks with PrepZaa.
-                </p>
-              </div>
-
-              {/* Horizontal sliding testimonial container */}
-              <div className="relative max-w-2xl mx-auto px-4 sm:px-12 py-2">
-                <div className="overflow-hidden relative min-h-[220px] sm:min-h-[180px] flex items-center justify-center">
-                  <AnimatePresence mode="wait">
-                    {(() => {
-                      const item = testimonialsList[activeTestimonialIdx];
-                      if (!item) return null;
-                      return (
-                        <motion.div
-                          key={item.id}
-                          initial={{ opacity: 0, x: 30 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -30 }}
-                          transition={{ duration: 0.3, ease: "easeInOut" }}
-                          className={`w-full p-6 sm:p-8 rounded-2xl border space-y-4 relative transition-all duration-200 hover:shadow-lg ${
-                            isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1 text-amber-400">
-                              {[...Array(item.rating || 5)].map((_, rIdx) => (
-                                <Star key={rIdx} className="w-4 h-4 fill-amber-400" />
-                              ))}
-                            </div>
-                          </div>
-
-                          <p className={`text-xs sm:text-sm leading-relaxed italic ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            "{item.review}"
-                          </p>
-                          <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800/60">
-                            <div className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                              {item.name}
-                            </div>
-                            <div className="text-xs text-emerald-500 font-medium">
-                              {item.roleOrExam}
-                            </div>
-                          </div>
-                        </motion.div>
-                      );
-                    })()}
-                  </AnimatePresence>
+            {testimonialsList.length > 0 && (
+              <div className="space-y-6 pt-4">
+                <div className="text-center max-w-2xl mx-auto space-y-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 landing-amber border border-amber-500/20">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                    <span>{content.reviewRating}</span>
+                  </div>
+                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {content.reviewSectionTitle}
+                  </h2>
+                  <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    {content.reviewSectionDescription}
+                  </p>
                 </div>
 
-                {/* Left Arrow Button */}
-                <button
-                  onClick={() => {
-                    setActiveTestimonialIdx((prev) => (prev === 0 ? testimonialsList.length - 1 : prev - 1));
-                  }}
-                  className={`absolute left-0 top-1/2 -translate-y-1/2 -ml-2 sm:-ml-4 p-2 rounded-full border transition-all ${
-                    isDark 
-                      ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300' 
-                      : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
-                  }`}
-                  aria-label="Previous testimonial"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
+                {/* Horizontal sliding testimonial container */}
+                <div className="relative max-w-2xl mx-auto px-4 sm:px-12 py-2">
+                  <div className="overflow-hidden relative min-h-[220px] sm:min-h-[180px] flex items-center justify-center">
+                    <AnimatePresence mode="wait">
+                      {(() => {
+                        const item = testimonialsList[activeTestimonialIdx % testimonialsList.length];
+                        if (!item) return null;
+                        return (
+                          <motion.div
+                            key={item.id}
+                            initial={{ opacity: 0, x: 30 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: -30 }}
+                            transition={{ duration: 0.3, ease: "easeInOut" }}
+                            className={`w-full p-6 sm:p-8 rounded-2xl border space-y-4 relative transition-all duration-200 hover:shadow-lg ${
+                              isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-1 text-amber-400">
+                                {[...Array(item.rating || 5)].map((_, rIdx) => (
+                                  <Star key={rIdx} className="w-4 h-4 fill-amber-400" />
+                                ))}
+                              </div>
+                            </div>
 
-                {/* Right Arrow Button */}
-                <button
-                  onClick={() => {
-                    setActiveTestimonialIdx((prev) => (prev + 1) % testimonialsList.length);
-                  }}
-                  className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-2 sm:-mr-4 p-2 rounded-full border transition-all ${
-                    isDark 
-                      ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300' 
-                      : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
-                  }`}
-                  aria-label="Next testimonial"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </div>
+                            <p className={`text-xs sm:text-sm leading-relaxed italic ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                              "{item.review}"
+                            </p>
+                            <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800/60">
+                              <div className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                                {item.name}
+                              </div>
+                              <div className="text-xs text-emerald-500 font-medium">
+                                {item.roleOrExam}
+                              </div>
+                            </div>
+                          </motion.div>
+                        );
+                      })()}
+                    </AnimatePresence>
+                  </div>
 
-              {/* Dots Pagination */}
-              <div className="flex justify-center items-center gap-2 pt-2">
-                {testimonialsList.map((_, idx) => (
+                  {/* Left Arrow Button */}
                   <button
-                    key={idx}
-                    onClick={() => setActiveTestimonialIdx(idx)}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === activeTestimonialIdx 
-                        ? 'w-6 bg-emerald-500' 
-                        : `w-2 ${isDark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-300 hover:bg-slate-400'}`
+                    onClick={() => {
+                      setActiveTestimonialIdx((prev) => ((prev + testimonialsList.length - 1) % testimonialsList.length));
+                    }}
+                    className={`absolute left-0 top-1/2 -translate-y-1/2 -ml-2 sm:-ml-4 p-2 rounded-full border transition-all ${
+                      isDark
+                        ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300'
+                        : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
                     }`}
-                    aria-label={`Go to slide ${idx + 1}`}
-                  />
-                ))}
-              </div>
-            </div>
+                    aria-label="Previous testimonial"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
 
-            {/* ======================= FOUNDER & LEADERSHIP TEAM SECTION ======================= */}
+                  {/* Right Arrow Button */}
+                  <button
+                    onClick={() => {
+                      setActiveTestimonialIdx((prev) => (prev + 1) % testimonialsList.length);
+                    }}
+                    className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-2 sm:-mr-4 p-2 rounded-full border transition-all ${
+                      isDark
+                        ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300'
+                        : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
+                    }`}
+                    aria-label="Next testimonial"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Dots Pagination */}
+                <div className="flex justify-center items-center gap-2 pt-2">
+                  {testimonialsList.map((_, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setActiveTestimonialIdx(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === activeTestimonialIdx % testimonialsList.length
+                          ? 'w-6 bg-emerald-500'
+                          : `w-2 ${isDark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-300 hover:bg-slate-400'}`
+                      }`}
+                      aria-label={`Go to slide ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {leadership.length > 0 && (
             <div className="space-y-6 pt-4">
               <div className="text-center max-w-2xl mx-auto space-y-2">
                 <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Meet Our Founder & Technology Team
+                  {content.teamSectionTitle}
                 </h2>
                 <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Empowered by veteran clinicians, medical faculty, and cutting-edge software engineers.
+                  {content.teamSectionDescription}
                 </p>
               </div>
 
               <div className="max-w-6xl mx-auto">
-                <LeadershipCards isDark={isDark} />
+                <LeadershipCards editorialTeam={leadership} isDark={isDark} />
               </div>
             </div>
 
+            )}
             {/* ======================= FREQUENTLY ASKED QUESTIONS (FAQS) SECTION ======================= */}
-            <div className="space-y-6 pt-4">
-              <div className="text-center max-w-2xl mx-auto space-y-2">
-                <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Frequently Asked Questions (FAQs)
-                </h2>
-                <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Everything you need to know about PrepZaa question banks, syllabi coverage, AI tutor features, and digital payment methods.
-                </p>
-              </div>
+            {faqsList.length > 0 && (
+              <div className="space-y-6 pt-4">
+                <div className="text-center max-w-2xl mx-auto space-y-2">
+                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    {content.faqSectionTitle}
+                  </h2>
+                  <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    {content.faqSectionDescription}
+                  </p>
+                </div>
 
-              <div className="max-w-3xl mx-auto space-y-3">
-                {faqsList.map((faq) => {
-                  const isOpen = openFaqId === faq.id;
-                  return (
-                    <div
-                      key={faq.id}
-                      className={`rounded-2xl border transition-all overflow-hidden ${
-                        isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-                      }`}
-                    >
-                      <button
-                        onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                        className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base focus:outline-none"
+                <div className="max-w-3xl mx-auto space-y-3">
+                  {faqsList.map((faq) => {
+                    const isOpen = openFaqId === faq.id;
+                    return (
+                      <div
+                        key={faq.id}
+                        className={`rounded-2xl border transition-all overflow-hidden ${
+                          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+                        }`}
                       >
-                        <span className={isDark ? 'text-white' : 'text-slate-900'}>{faq.question}</span>
-                        <ChevronDown className={`w-5 h-5 shrink-0 text-emerald-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-                      </button>
+                        <button
+                          onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                          aria-expanded={isOpen}
+                          className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base focus:outline-none"
+                        >
+                          <span className={isDark ? 'text-white' : 'text-slate-900'}>{faq.question}</span>
+                          <ChevronDown className={`w-5 h-5 shrink-0 text-emerald-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+                        </button>
 
-                      {isOpen && (
-                        <div className={`px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm leading-relaxed border-t ${
-                          isDark ? 'text-slate-300 border-slate-800/60 bg-slate-950/40' : 'text-slate-600 border-slate-100 bg-slate-50/50'
-                        }`}>
-                          {faq.answer}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        {isOpen && (
+                          <div className={`px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm leading-relaxed border-t ${
+                            isDark ? 'text-slate-300 border-slate-800/60 bg-slate-950/40' : 'text-slate-600 border-slate-100 bg-slate-50/50'
+                          }`}>
+                            {faq.answer}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
+
             <div className="rounded-3xl p-8 sm:p-12 relative overflow-hidden bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 border border-emerald-500/30 text-center space-y-6">
               <div className="max-w-2xl mx-auto space-y-3">
                 <h3 className="text-2xl sm:text-4xl font-extrabold text-white">
-                  Start Elevating Your Exam Rank Today
+                  {content.signupTitle}
                 </h3>
                 <p className="text-sm sm:text-base text-slate-300">
-                  Join thousands of Nepalese students and professionals preparing for Medical, Engineering, Nursing, Licensing, and Loksewa examinations. Free initial access to sample papers and revision notes.
+                  {content.signupDescription}
                 </p>
               </div>
 
@@ -1228,13 +1058,13 @@ export default function LandingPage({
                   onClick={onSignUpClick}
                   className="px-8 py-3.5 rounded-xl font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 shadow-lg shadow-emerald-500/30 text-base"
                 >
-                  Create Free Account
+                  {content.signupButton}
                 </button>
                 <button
                   onClick={onLoginClick}
                   className="px-6 py-3.5 rounded-xl font-semibold border border-slate-700 bg-slate-900/60 hover:bg-slate-800 text-white text-base"
                 >
-                  Already registered? Log In
+                  {content.loginButton}
                 </button>
               </div>
             </div>
@@ -1247,18 +1077,16 @@ export default function LandingPage({
           <div className="space-y-8">
             <div className="text-center max-w-3xl mx-auto space-y-3">
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                All Target Competitive & Licensing Exams
+                {content.examsTitle}
               </h2>
               <p className={`text-sm sm:text-base ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Explore official exam syllabus breakdowns, subject-wise marks distribution, duration, pass criteria, and practice question sets across Medical, Engineering, Nursing, and Loksewa streams.
+                {content.examsDescription}
               </p>
             </div>
 
             {/* Exams Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {targetExams.map(exam => {
-                const thumb = EXAM_THUMBNAILS[exam.id] || EXAM_THUMBNAILS["mec-pg"];
-
                 return (
                   <div
                     key={exam.id}
@@ -1268,19 +1096,15 @@ export default function LandingPage({
                     }`}
                   >
                     <div className="relative h-48 w-full overflow-hidden bg-slate-900">
-                      <img 
-                        src={thumb} 
-                        alt={exam.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                        referrerPolicy="no-referrer"
+                      <ExamImage
+                        image={exam.image}
+                        fallback={<BookOpen aria-hidden className="absolute inset-0 m-auto size-12 text-slate-500" />}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       {/* High-contrast gradient overlay ensuring crystal clear text visibility in all themes */}
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
-                      <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
-                        {exam.category}
-                      </span>
                       <div className="absolute bottom-3 left-3 right-3">
-                        <h3 className="text-xl font-extrabold text-white !text-white leading-snug drop-shadow-md">
+                        <h3 className="text-xl font-extrabold text-white  leading-snug drop-shadow-md">
                           {exam.name}
                         </h3>
                       </div>
@@ -1288,11 +1112,11 @@ export default function LandingPage({
 
                     <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                       <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                        {exam.description || "Complete syllabus curriculum, high-yield practice modules, and standard board past question papers."}
+                        {exam.description}
                       </p>
 
                       <div className="pt-2 border-t flex items-center justify-between text-xs font-bold text-emerald-500">
-                        <span>View Syllabus & Question Bank</span>
+                        <span>{content.examCardButton}</span>
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </div>
                     </div>
@@ -1321,31 +1145,20 @@ export default function LandingPage({
             {/* Exam Hero Banner */}
             <div className={`rounded-3xl border overflow-hidden shadow-xl ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
               <div className="relative h-64 sm:h-72 w-full bg-slate-900">
-                <img 
-                  src={EXAM_THUMBNAILS[selectedExamMeta.id] || EXAM_THUMBNAILS["mec-pg"]} 
-                  alt={selectedExamMeta.name}
+                <ExamImage
+                  image={selectedExamMeta.image}
+                  fallback={<BookOpen aria-hidden className="absolute inset-0 m-auto size-12 text-slate-500" />}
                   className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/20" />
                 <div className="absolute bottom-6 left-6 right-6 space-y-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
-                    {selectedExamMeta.category}
-                  </span>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold text-white !text-white leading-snug drop-shadow-md">
-                    {selectedExamConfig?.name || selectedExamMeta.name}
+                  <h1 className="text-2xl sm:text-4xl font-extrabold text-white  leading-snug drop-shadow-md">
+                    {selectedExamMeta.name}
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-100 !text-slate-100 max-w-3xl leading-relaxed drop-shadow font-medium">
-                    {cmsContent?.examDescriptions?.[selectedExamMeta.id] || selectedExamConfig?.description || "Official syllabus blueprint, marks distribution weightages, and practice questions."}
+                  <p className="text-xs sm:text-sm text-slate-100  max-w-3xl leading-relaxed drop-shadow font-medium">
+                    {selectedExamMeta.description}
                   </p>
                 </div>
-              </div>
-              
-              {/* Clean minimal description box */}
-              <div className={`p-6 rounded-3xl border ${isDark ? 'bg-slate-950/50 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-                <p className="text-sm leading-relaxed opacity-80">
-                  {selectedExamMeta.description || "Comprehensive syllabus, curriculum, and exam specifications."}
-                </p>
               </div>
             </div>
 
@@ -1359,7 +1172,7 @@ export default function LandingPage({
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className={`text-xl sm:text-2xl font-extrabold tracking-tight border-l-4 border-emerald-500 pl-3.5 md:pl-4 py-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                        Official Syllabus & Subject Weightages
+                        {content.examSyllabusTitle}
                       </h3>
                       <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                         Distribution of marks according to the {selectedExamMeta.name} curriculum.
@@ -1369,14 +1182,14 @@ export default function LandingPage({
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {examSubjects.map(sub => (
-                      <div key={sub.id} className={`p-4 rounded-2xl border flex items-center justify-between transition-all hover:border-emerald-500/50 hover:shadow-md ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
+                      <div key={sub.uuid ?? sub.id} className={`p-4 rounded-2xl border flex items-center justify-between transition-all hover:border-emerald-500/50 hover:shadow-md ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
                         <div className="flex items-center gap-3">
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
                             <BookOpen className={`w-5 h-5 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`} />
                           </div>
                           <div>
                             <h4 className={`font-bold text-sm leading-snug ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>{sub.name}</h4>
-                            <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{sub.description || "Core subject module"}</p>
+                            <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{sub.description}</p>
                           </div>
                         </div>
                         <div className="text-right">
@@ -1395,30 +1208,17 @@ export default function LandingPage({
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className={`text-xl sm:text-2xl font-extrabold tracking-tight border-l-4 border-emerald-500 pl-3.5 md:pl-4 py-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    Practice Question Sets for {selectedExamConfig?.name || selectedExamMeta.name}
+                    Practice Question Sets for {selectedExamMeta.name}
                   </h3>
                   <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Practice past board papers and custom high-yield question sets.
+                    {content.examPracticeDescription}
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {(() => {
-                  const matchingSets = questionSetsPool.filter(
-                    set => {
-                      const setExamType = String(set.examType || "").toLowerCase();
-                      const targetId = String(selectedExamMeta.id).toLowerCase();
-                      const targetSlug = String(selectedExamMeta.slug || "").toLowerCase();
-                      
-                      return setExamType === targetId || 
-                             setExamType === targetSlug ||
-                             setExamType.includes(targetId) ||
-                             setExamType.includes(targetSlug) ||
-                             (targetSlug === 'mec-ug' && set.id.toLowerCase().startsWith('mec-ug')) || 
-                             (targetSlug === 'mec-pg' && set.id.toLowerCase().startsWith('mec-pg'));
-                    }
-                  );
+                  const matchingSets = questionSetsPool.filter(set => matchesExam(set, selectedExamMeta));
 
                   if (matchingSets.length === 0) {
                     return (
@@ -1426,9 +1226,9 @@ export default function LandingPage({
                         isDark ? 'bg-slate-900/40 border-slate-800' : 'bg-slate-50 border-slate-200'
                       }`}>
                         <span className="text-4xl block">📚</span>
-                        <h4 className={`font-bold text-lg ${isDark ? 'text-white' : 'text-slate-900'}`}>Upcoming Practice Sets</h4>
+                        <h4 className={`font-bold text-lg ${isDark ? 'text-white' : 'text-slate-900'}`}>{content.examEmptyTitle}</h4>
                         <p className={`text-xs sm:text-sm max-w-md mx-auto ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                          Our clinical editorial board is currently preparing premium past papers and curriculum-aligned practice mocks for {selectedExamConfig?.name || selectedExamMeta.name}. Stay tuned!
+                          {content.examEmptyDescription}
                         </p>
                       </div>
                     );
@@ -1447,9 +1247,11 @@ export default function LandingPage({
                           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                             {set.examType ? set.examType.toUpperCase() : "GENERAL MOCK"}
                           </span>
-                          <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {set.questions?.length || 100} MCQs
+                          {(set.questionCount ?? set.questions.length) > 0 && (
+                            <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {set.questionCount ?? set.questions.length} MCQs
                           </span>
+                          )}
                         </div>
 
                         <h4 className="font-bold text-base leading-snug group-hover:text-emerald-500 transition-colors">
@@ -1457,7 +1259,7 @@ export default function LandingPage({
                         </h4>
 
                         <p className={`text-xs line-clamp-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                          {set.description || "Timed examination module with full answer rationales."}
+                          {set.description}
                         </p>
                       </div>
 
@@ -1471,12 +1273,12 @@ export default function LandingPage({
                           onClick={(e) => { e.stopPropagation(); onSignUpClick(); }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
                             set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" 
-                              ? "bg-teal-500 text-white hover:bg-teal-400" 
+                              ? "bg-teal-500 text-slate-950 hover:bg-teal-400"
                               : "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                           } flex items-center gap-1 shadow`}
                         >
                           {set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? <Play className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                          <span>{set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? "Try Free" : "Unlock Mock"}</span>
+                          <span>{set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? content.examTryFreeButton : content.examUnlockButton}</span>
                         </button>
                       </div>
                     </div>
@@ -1493,10 +1295,10 @@ export default function LandingPage({
           <div className="space-y-8">
             <div className="text-center max-w-3xl mx-auto space-y-3">
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Comprehensive Question Bank Arena
+                {content.banksTitle}
               </h2>
               <p className={`text-sm sm:text-base ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Explore mock exams, previous year question papers, and custom practice sets across Medical, Engineering, Nursing, Licensing, and Loksewa.
+                {content.banksDescription}
               </p>
             </div>
 
@@ -1520,13 +1322,13 @@ export default function LandingPage({
               </div>
 
               {/* Target Exam Filter Dropdown */}
-              <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-2 w-full min-w-0 sm:w-auto">
                 <Filter className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span className={`text-xs font-bold shrink-0 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Target Exam:</span>
                 <select
                   value={filterExam}
                   onChange={(e) => setFilterExam(e.target.value)}
-                  className={`flex-1 sm:w-60 px-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium ${
+                  className={`min-w-0 flex-1 sm:w-60 px-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium ${
                     isDark ? 'bg-slate-950 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-900'
                   }`}
                 >
@@ -1565,16 +1367,18 @@ export default function LandingPage({
                     </h3>
 
                     <p className={`text-xs line-clamp-3 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      {set.description || "Comprehensive timed mock set with real exam difficulty, negative marking, and detailed answer explanations."}
+                      {set.description}
                     </p>
                   </div>
 
                   <div className="pt-4 mt-4 border-t flex items-center justify-between">
                     <div className={`flex items-center gap-3 text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      <span className="flex items-center gap-1">
-                        <BookOpen className="w-3.5 h-3.5" />
-                        {set.questions?.length || 100} MCQs
-                      </span>
+                      {(set.questionCount ?? set.questions.length) > 0 && (
+                        <span className="flex items-center gap-1">
+                          <BookOpen className="w-3.5 h-3.5" />
+                          {set.questionCount ?? set.questions.length} MCQs
+                        </span>
+                      )}
                       <span className="flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         {set.durationMinutes || 60}m
@@ -1585,12 +1389,12 @@ export default function LandingPage({
                       onClick={(e) => { e.stopPropagation(); onSignUpClick(); }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
                         set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1"
-                          ? "bg-teal-500 text-white hover:bg-teal-400"
+                          ? "bg-teal-500 text-slate-950 hover:bg-teal-400"
                           : "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                       } flex items-center gap-1 shadow`}
                     >
                       {set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? <Play className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                      <span>{set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? "Try Free" : "Unlock Set"}</span>
+                      <span>{set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" ? content.examTryFreeButton : content.examUnlockButton}</span>
                     </button>
                   </div>
                 </div>
@@ -1619,56 +1423,20 @@ export default function LandingPage({
           <div className="space-y-12">
             <div className="text-center max-w-3xl mx-auto space-y-3">
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Engineered for Competitive Exam Mastery
+                {content.featuresTitle}
               </h2>
               <p className={`text-sm sm:text-base ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Everything you need to turn high-yield syllabus knowledge into rapid multiple-choice precision across Medical, Engineering, Nursing, and Loksewa streams.
+                {content.featuresSubtitle}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[
-                {
-                  title: "Real Board & Entrance Simulator",
-                  desc: "Custom countdown timers, official negative marking, and section-by-section breakdown matching official MEC, IOE, NMCLE, and Loksewa patterns.",
-                  icon: Clock,
-                  badge: "Simulation"
-                },
-                {
-                  title: "Smart AI Explanations & Tutor",
-                  desc: "Instantly ask our AI Tutor for option rationales, high-yield clinical & engineering pearls, mnemonic generators, and key formulas.",
-                  icon: BrainCircuit,
-                  badge: "AI Powered"
-                },
-                {
-                  title: "High-Yield Curriculum Notes",
-                  desc: "Structured, hierarchical textbook notes covering entire syllabus subjects with flowcharts, comparative tables, and core concepts.",
-                  icon: BookOpen,
-                  badge: "Curriculum"
-                },
-                {
-                  title: "Flashcards & Spaced Repetition",
-                  desc: "Convert tricky questions and key formulas into flashcards with one click. Master difficult memory-heavy facts easily.",
-                  icon: Zap,
-                  badge: "Revision"
-                },
-                {
-                  title: "Deep Percentile & Weakness Analytics",
-                  desc: "Identify your lowest scoring subjects and topics automatically. Track your speed per question and historical test improvement trajectories.",
-                  icon: BarChart3,
-                  badge: "Analytics"
-                },
-                {
-                  title: "Discussion Forum & Verified Mentors",
-                  desc: "Discuss disputed questions with peers and verified faculty. Read expert consensus and verified solutions under every question.",
-                  icon: Users,
-                  badge: "Community"
-                }
-              ].map((feat, idx) => {
-                const Icon = feat.icon;
+              {content.featuresList.map(feat => {
+                const iconName = feat.iconName.toLowerCase().replace(/[^a-z0-9]/g, "");
+                const Icon = Object.hasOwn(featureIcons, iconName) ? featureIcons[iconName] : BookOpen;
                 return (
                   <div
-                    key={idx}
+                    key={feat.id}
                     className={`p-6 rounded-2xl border flex flex-col justify-between space-y-4 ${
                       isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
                     }`}
@@ -1697,9 +1465,9 @@ export default function LandingPage({
                     <div className="pt-2">
                       <button
                         onClick={onSignUpClick}
-                        className="text-xs font-bold text-emerald-500 hover:text-emerald-400 flex items-center gap-1"
+                        className="landing-link text-xs font-bold flex items-center gap-1"
                       >
-                        Try with free account <ChevronRight className="w-3.5 h-3.5" />
+                        {content.featuresButton} <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1714,69 +1482,23 @@ export default function LandingPage({
           <div className="space-y-12">
             <div className="text-center max-w-3xl mx-auto space-y-3">
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Simple, Transparent Subscription Plans
+                {content.pricingTitle}
               </h2>
               <p className={`text-sm sm:text-base ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Invest in your academic & professional career. Unlock unlimited mock papers, AI tutors, and complete high-yield notes.
+                {content.pricingDescription}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-              {(dbPackages && dbPackages.length > 0 ? dbPackages.map(p => ({
+              {dbPackages.filter(pkg => pkg.is_active !== false && pkg.is_active !== 0 && pkg.is_active !== "0").map(p => ({
                 id: p.id,
                 title: p.name || p.title,
-                priceNpr: p.price,
+                priceNpr: Number(p.price) || 0,
                 billingPeriod: p.duration ? `${p.duration} Days` : (p.days ? `${p.days} Days` : "Lifetime"),
-                features: Array.isArray(p.descriptions) ? p.descriptions : (p.description ? [p.description] : ["All premium features included"]),
+                features: Array.isArray(p.descriptions) ? p.descriptions : (p.description ? [p.description] : []),
                 highlighted: p.is_popular === true || p.is_popular === "1" || p.is_popular === 1 || p.isPopular === true || p.isPopular === "1" || p.isPopular === 1,
-                badge: p.tag || (p.is_popular === true || p.is_popular === "1" || p.is_popular === 1 || p.isPopular === true || p.isPopular === "1" || p.isPopular === 1 ? "Most Popular" : undefined)
-              })) : [
-                // {
-                //   id: "free-tier",
-                //   title: "Free Starter",
-                //   priceNpr: 0,
-                //   billingPeriod: "Forever",
-                //   features: [
-                //     "Access to Sample Question Papers",
-                //     "Subject-wise mini practice tests",
-                //     "Basic performance analytics",
-                //     "Community discussion forum"
-                //   ],
-                //   highlighted: false,
-                //   badge: undefined
-                // },
-                // {
-                //   id: "pro-6m",
-                //   title: "6-Month Exam Pro",
-                //   priceNpr: 2999,
-                //   billingPeriod: "6 Months",
-                //   features: [
-                //     "Unlimited MECEE, IOE, NMCLE & Loksewa Mocks",
-                //     "Full High-Yield Notes & Formula Library",
-                //     "Instant AI Tutor & Step-by-Step Rationales",
-                //     "Spaced repetition flashcards",
-                //     "Complete past papers with verified keys",
-                //     "Priority mentor doubt resolution"
-                //   ],
-                //   highlighted: true,
-                //   badge: "Most Popular"
-                // },
-                // {
-                //   id: "pro-1y",
-                //   title: "1-Year Complete Master",
-                //   priceNpr: 4499,
-                //   billingPeriod: "12 Months",
-                //   features: [
-                //     "All features in 6-Month Pro",
-                //     "Full access to all Target Exam categories",
-                //     "Offline download & export support",
-                //     "Exclusive high-yield PDF summaries",
-                //     "One-on-one rank guidance"
-                //   ],
-                //   highlighted: false,
-                //   badge: undefined
-                // }
-              ]).map((plan, idx) => (
+                badge: p.tag || (p.is_popular === true || p.is_popular === "1" || p.is_popular === 1 || p.isPopular === true || p.isPopular === "1" || p.isPopular === 1 ? content.pricingMostPopular : undefined)
+              })).map((plan, idx) => (
                 <div
                   key={plan.id || idx}
                   className={`rounded-3xl p-6 sm:p-8 border flex flex-col justify-between relative transition-all duration-300 ${
@@ -1791,7 +1513,7 @@ export default function LandingPage({
                 >
                   {plan.highlighted && (
                     <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
-                      {plan.badge || "Most Popular"}
+                      {plan.badge || content.pricingMostPopular}
                     </span>
                   )}
 
@@ -1832,7 +1554,7 @@ export default function LandingPage({
                             : 'bg-slate-100 text-slate-900 hover:bg-slate-200 border border-slate-300'
                       }`}
                     >
-                      {plan.priceNpr === 0 ? "Get Started Free" : "Subscribe Now"}
+                      {plan.priceNpr === 0 ? content.pricingFreeButton : content.pricingSubscribeButton}
                     </button>
                   </div>
                 </div>
@@ -1846,56 +1568,37 @@ export default function LandingPage({
           <div className="space-y-12">
             {/* Hero Header */}
             <div className="text-center max-w-3xl mx-auto space-y-3">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500/10 landing-amber border border-amber-500/20">
                 <Gift className="w-3.5 h-3.5" />
-                <span>Referral Loyalty Scheme & Rewards</span>
+                <span>{content.referralEyebrow}</span>
               </div>
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                {cmsContent?.referEarnConfig?.title || "Refer Friends, Earn Reward Points!"}
+                {content.referralTitle}
               </h2>
               <p className={`text-sm sm:text-base ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                {cmsContent?.referEarnConfig?.subtitle || "Invite fellow medical, engineering, nursing, and licensing candidates to PrepZaa. Get rewarded instantly upon registration and subscription purchase."}
+                {content.referralDescription}
               </p>
               
               {/* Point Highlights Badges */}
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs font-bold">
-                <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  +{cmsContent?.referEarnConfig?.pointsPerReg ?? 10} Pts (Friend Signup)
+                <span className="px-3 py-1 rounded-full bg-emerald-500/10 landing-emerald border border-emerald-500/20">
+                  +{content.referralSignupPoints} Pts (Friend Signup)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20">
-                  +{cmsContent?.referEarnConfig?.pointsPerSub ?? 150} Pts (Pro Upgrade)
+                <span className="px-3 py-1 rounded-full bg-teal-500/10 landing-teal border border-teal-500/20">
+                  +{content.referralUpgradePoints} Pts (Pro Upgrade)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  +{cmsContent?.referEarnConfig?.referredPointsPerReg ?? 5} Pts (Friend Bonus)
+                <span className="px-3 py-1 rounded-full bg-cyan-500/10 landing-cyan border border-cyan-500/20">
+                  +{content.referralFriendPoints} Pts (Friend Bonus)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                  +1 Pt / Approved Creator MCQ
+                <span className="px-3 py-1 rounded-full bg-amber-500/10 landing-amber border border-amber-500/20">
+                  {content.referralCreatorPointsLabel}
                 </span>
               </div>
             </div>
 
             {/* How It Works Step Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-              {[
-                {
-                  step: "01",
-                  title: "Get Your Unique Link & Code",
-                  desc: "Create an account or log in to generate your personalized referral code (e.g. NEP-XXXX-1234).",
-                  icon: ExternalLink
-                },
-                {
-                  step: "02",
-                  title: "Share With Batchmates",
-                  desc: `Share via WhatsApp, Telegram study groups, Facebook, or your college batchmates. They receive +${cmsContent?.referEarnConfig?.referredPointsPerReg ?? 5} welcome bonus points upon signing up.`,
-                  icon: Users
-                },
-                {
-                  step: "03",
-                  title: "Unlock Rewards & Free Passes",
-                  desc: `Earn +${cmsContent?.referEarnConfig?.pointsPerReg ?? 10} points on registration and +${cmsContent?.referEarnConfig?.pointsPerSub ?? 150} points when they upgrade. Redeem points for free Unlimited Pro Passes!`,
-                  icon: Award
-                }
-              ].map((step, idx) => (
+              {content.referralSteps.map((step, idx) => (
                 <div
                   key={idx}
                   className={`p-6 rounded-3xl border relative flex flex-col justify-between ${
@@ -1903,9 +1606,9 @@ export default function LandingPage({
                   }`}
                 >
                   <div>
-                    <div className="text-3xl font-black text-emerald-500/30 mb-3">{step.step}</div>
+                    <div className="text-3xl font-black text-emerald-500/30 mb-3">{String(idx + 1).padStart(2, "0")}</div>
                     <h3 className="text-lg font-bold mb-2">{step.title}</h3>
-                    <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{step.desc}</p>
+                    <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{step.desc.replace(/\{(referralFriendPoints|referralSignupPoints|referralUpgradePoints)\}/g, (_, key: "referralFriendPoints" | "referralSignupPoints" | "referralUpgradePoints") => content[key])}</p>
                   </div>
                 </div>
               ))}
@@ -1919,16 +1622,10 @@ export default function LandingPage({
               }`}>
                 <h3 className="text-base font-bold flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Referral Rules & Points Allocation</span>
+                  <span>{content.referralRulesTitle}</span>
                 </h3>
                 <ul className="space-y-2.5 text-xs">
-                  {(cmsContent?.referEarnConfig?.rules || [
-                    "Share your unique custom referral link or code with friends.",
-                    "Get 10 points for yourself and 5 points for your friend as soon as they register their verified account.",
-                    "Get 150 premium points for yourself and 50 points for your friend if they upgrade to any of the unlimited board preparation packages.",
-                    "Earn 1 point per verified authentic MCQ submitted via the Student Editorial Board Creator Hub.",
-                    "Redeem accumulated points directly to unlock individual premium exam sets or extend your current pass!"
-                  ]).map((rule: string, rIdx: number) => (
+                  {content.referralRules.split("\n").filter(Boolean).map((rule: string, rIdx: number) => (
                     <li key={rIdx} className="flex items-start gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
                       <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>{rule}</span>
@@ -1944,22 +1641,22 @@ export default function LandingPage({
                 <div>
                   <h3 className="text-base font-bold flex items-center gap-2">
                     <Share2 className="w-4 h-4 text-teal-400" />
-                    <span>Sample Invite Message</span>
+                    <span>{content.referralInviteTitle}</span>
                   </h3>
                   <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Copy and send this directly to your WhatsApp or Telegram study groups:
+                    {content.referralInviteDescription}
                   </p>
                   <div className={`p-3.5 rounded-2xl text-xs font-mono mt-3 border ${
                     isDark ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-800'
                   }`}>
-                    {cmsContent?.referEarnConfig?.promoMessage || "Hey! Check out PrepZaa, Nepal's best app for Medical Entrance and Licensing MCQs. Use my code to register and get bonus access!"}
+                    {content.referralInvite}
                   </div>
                 </div>
                 <button
                   onClick={onSignUpClick}
                   className="w-full py-2.5 rounded-xl font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs shadow-md transition-all"
                 >
-                  Create Account to Get Your Code
+                  {content.referralAccountButton}
                 </button>
               </div>
             </div>
@@ -1969,20 +1666,14 @@ export default function LandingPage({
               isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
             }`}>
               <div>
-                <h3 className="text-xl font-bold">Redeem Points for Free Pro Passes</h3>
+                <h3 className="text-xl font-bold">{content.referralRewardsTitle}</h3>
                 <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Convert your accumulated referral balance into full unlimited preparation passes with zero out-of-pocket cost.
+                  {content.referralRewardsDescription}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-                {(cmsContent?.referEarnConfig?.rewards || [
-                  { cost: 599, days: 7, title: "7 Days Premium Booster", badge: "Blitz" },
-                  { cost: 799, days: 15, title: "15 Days Unlimited Pass", badge: "Rapid" },
-                  { cost: 1499, days: 30, title: "30 Days Comprehensive Pass", badge: "Mastery Crown" },
-                  { cost: 2999, days: 90, title: "90 Days Unlimited", badge: "Quarterly" },
-                  { cost: 5999, days: 180, title: "180 Days Comprehensive Pass", badge: "Full Prep" }
-                ]).map((tier: any, idx: number) => (
+                {content.referralRewards.map((tier, idx) => (
                   <div 
                     key={idx}
                     className={`p-4 rounded-2xl border space-y-2 text-center flex flex-col justify-between ${
@@ -2008,7 +1699,7 @@ export default function LandingPage({
                   onClick={onSignUpClick}
                   className="px-8 py-3 rounded-xl font-bold bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-lg shadow-emerald-500/25 cursor-pointer"
                 >
-                  Join PrepZaa to Start Referring
+                  {content.referralJoinButton}
                 </button>
               </div>
             </div>
@@ -2020,13 +1711,10 @@ export default function LandingPage({
           <div className="space-y-12">
             <div className="text-center max-w-3xl mx-auto space-y-3">
               <h2 className={`text-3xl sm:text-4xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                About {cmsContent?.brandName || "PrepZaa"}
+                {content.aboutTitle}
               </h2>
               <div className={`text-sm sm:text-base space-y-4 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                {(cmsContent?.aboutUsLabels?.heroDescription || `Prepzaa is a premier online learning and examination preparation platform dedicated to helping students and professionals achieve success in competitive entrance, licensing, postgraduate, and public service examinations. Built with a vision to make quality exam preparation accessible, affordable, and effective, Prepzaa brings together expert-curated content, high-yield question banks, mock tests, performance analytics, and structured learning resources in a single digital platform.
-                Our platform serves a diverse range of aspirants preparing for Medical Entrance, Medical and Dental Postgraduate Entrance (MD/MS/MDS), Nursing Entrance and Licensing Examinations, Engineering Entrance Examinations, Loksewa Competitive Examinations, and various professional licensing assessments. Every course and question bank is designed to reflect the latest examination patterns, helping learners focus on concepts that matter most.
-                At Prepzaa, we believe that success comes from smart preparation rather than endless studying. Our team of experienced educators, clinicians, subject experts, and technology professionals continuously work to develop evidence-based learning materials, detailed explanations, exam-focused notes, and realistic mock examinations that simulate actual test environments.
-                Through innovative technology, personalized learning insights, and a commitment to academic excellence, Prepzaa empowers learners to identify their strengths, address weaknesses, and maximize their performance. Whether you are preparing for your first entrance examination, pursuing postgraduate specialization, obtaining professional licensure, or competing for a Loksewa position, Prepzaa is your trusted partner throughout the journey.`).split('\n').filter(p => p.trim()).map((para, idx) => (
+                {content.aboutDescription.split('\n').filter(p => p.trim()).map((para, idx) => (
                   <p key={idx} className="text-center">{para.trim()}</p>
                 ))}
               </div>
@@ -2036,62 +1724,48 @@ export default function LandingPage({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
               <div className={`p-6 rounded-3xl border space-y-2 ${isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'}`}>
                 <ShieldCheck className="w-8 h-8 text-emerald-500 mb-2" />
-                <h3 className="font-bold text-lg">Official Blueprints</h3>
+                <h3 className="font-bold text-lg">{content.aboutBlueprintTitle}</h3>
                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Every mock exam follows the official Medical Education Commission (MEC), IOE Engineering, and Nepal Medical Council (NMC) syllabus.
+                  {content.aboutBlueprintDescription}
                 </p>
               </div>
 
               <div className={`p-6 rounded-3xl border space-y-2 ${isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'}`}>
                 <Award className="w-8 h-8 text-teal-500 mb-2" />
-                <h3 className="font-bold text-lg">Verified Faculty & Mentors</h3>
+                <h3 className="font-bold text-lg">{content.aboutFacultyTitle}</h3>
                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Curated and audited by top rank holders, senior medical officers, and specialist educators across major Nepalese institutes.
+                  {content.aboutFacultyDescription}
                 </p>
               </div>
 
               <div className={`p-6 rounded-3xl border space-y-2 ${isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'}`}>
                 <BrainCircuit className="w-8 h-8 text-cyan-500 mb-2" />
-                <h3 className="font-bold text-lg">Next-Gen AI Learning</h3>
+                <h3 className="font-bold text-lg">{content.aboutLearningTitle}</h3>
                 <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Instant rationale breakdown, key formula insights, comparative tables, and custom mnemonic generation.
+                  {content.aboutLearningDescription}
                 </p>
               </div>
             </div>
 
-            {/* Core Leadership & Editorial Board */}
+            {leadership.length > 0 && (
             <div className="space-y-6 max-w-5xl mx-auto">
               <div className="text-center space-y-1">
-                <h3 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Core Leadership & Editorial Board</h3>
-                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Distinguished clinicians, subject experts, and technology leaders guiding the platform.</p>
+                <h3 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>{content.leadershipTitle}</h3>
+                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{content.leadershipDescription}</p>
               </div>
-              <LeadershipCards 
-                editorialTeam={dbTeams && dbTeams.filter(t => t.type === 'core').length > 0 ? dbTeams.filter(t => t.type === 'core' && t.status !== 'inactive').map(t => ({...t, role: t.designation || t.role, avatar: t.image || t.avatarUrl, institution: t.hospital || t.institution})) : cmsContent?.editorialTeam} 
-                isDark={isDark} 
-              />
+              <LeadershipCards editorialTeam={leadership} isDark={isDark} />
             </div>
+            )}
 
             {/* Section Editors Across All Target Exams */}
-            {((dbTeams && dbTeams.filter(t => t.type === 'chief_editor').length > 0) || true) && (
+            {editors.length > 0 && (
               <div className="space-y-6">
                 <div className="text-center space-y-2">
-                  <h3 className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>Chief Academic Editors</h3>
-                  <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Leading the medical curriculum accuracy and relevance.</p>
+                  <h3 className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>{content.editorsTitle}</h3>
+                  <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{content.editorsDescription}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-                  {((dbTeams && dbTeams.filter(t => t.type === 'chief_editor').length > 0)
-                    ? dbTeams.filter(t => t.type === 'chief_editor' && t.status !== 'inactive').map(t => ({...t, editorName: t.name, role: t.designation || t.role, avatar: t.image || t.avatarUrl, institution: t.hospital || t.institution}))
-                    : [
-                        { examName: "MECEE-PG (MD/MS)", editorName: "Dr. Sunil Subedi", role: "Section Editor, Senior Medical Officer", institution: "Medical Academic Board" },
-                        { examName: "MECEE-BL (UG Entrance)", editorName: "Dr. Sunil Subedi", role: "Section Editor, ECFMG Certified Physician", institution: "Kathmandu Valley Medical Mentors" },
-                        { examName: "NMCLE (Medical Licensing)", editorName: "Dr. Sunil Subedi", role: "Section Editor, MCQ Specialist", institution: "National Licensing Review Cell" },
-                        { examName: "IOE Engineering Entrance", editorName: "Manish Acharya", role: "Section Editor & IT Expert", institution: "Pulchowk Engineering Alum / Tech Faculty" },
-                        { examName: "Loksewa Medical Officer (8th Level)", editorName: "Dr. Sunil Subedi", role: "Section Editor, Senior Medical Officer", institution: "Public Health Service Board" },
-                        { examName: "MECEE-PG MDS Dental", editorName: "Dr. Suman Subedi", role: "Section Editor, Consultant Orthopedics", institution: "Dental & Orthopedic Review Board" },
-                        { examName: "NLEN BSc Nursing", editorName: "Sister Sushmita Rai", role: "Section Editor, Nursing Division", institution: "Nursing Education Division, IOM" },
-                        { examName: "NLEN PCL Nursing", editorName: "Sister Pratima Thapa", role: "Section Editor, Senior Nursing Reviewer", institution: "PAHS / Nursing Licensing Board" }
-                      ]
-                  ).map((ce, idx) => (
+                  {editors.map((ce, idx) => (
                     <div
                       key={idx}
                       className={`p-4 rounded-2xl border flex flex-col justify-between ${
@@ -2100,12 +1774,12 @@ export default function LandingPage({
                     >
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap mb-2">
-                          <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-teal-500/10 text-teal-400 border border-teal-500/20">
-                            {ce.examName || "Medical Exams"}
+                          <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-teal-500/10 landing-teal border border-teal-500/20">
+                            {ce.examName || content.navExams}
                           </span>
                         </div>
                         <div className={`font-bold text-sm leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>{ce.name || ce.editorName}</div>
-                        <div className="text-[11px] text-teal-500 font-semibold mt-0.5">{ce.role}</div>
+                        <div className="text-[11px] text-teal-500 font-semibold mt-0.5">{ce.designation || ce.role}</div>
                       </div>
                       {(ce.hospital || ce.institution) && (
                         <div className={`text-[10px] mt-2 pt-2 border-t ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-100 text-slate-500'}`}>{ce.hospital || ce.institution}</div>
@@ -2117,25 +1791,14 @@ export default function LandingPage({
             )}
 
             {/* Special Thanks & Academic Contributors */}
-            {((dbTeams && dbTeams.filter(t => t.type === 'special_thanks').length > 0) || true) && (
+            {advisors.length > 0 && (
               <div className="space-y-6">
                 <div className="text-center space-y-2">
-                  <h3 className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>Special Thanks & Senior Advisors</h3>
-                  <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Acknowledging the immense contributions of our mentors.</p>
+                  <h3 className={`text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>{content.advisorsTitle}</h3>
+                  <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{content.advisorsDescription}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
-                  {((dbTeams && dbTeams.filter(t => t.type === 'special_thanks').length > 0)
-                    ? dbTeams.filter(t => t.type === 'special_thanks' && t.status !== 'inactive').map(t => ({...t, roleOrAffiliation: t.designation || t.role, note: t.description || t.note}))
-                    : [
-                        { name: "Dr. Sandesh Devkota", roleOrAffiliation: "MBBS(UCMS)", note: "For clinical syllabus mapping, case simulation reviews, and question bank verification." },
-                        { name: "Dr. Manish Bhandari", roleOrAffiliation: "MBBS(COMS)", note: "For high-yield clinical pearls, differential diagnosis tables, and explanation reviews." },
-                        { name: "Dr. Sonu Adhikari", roleOrAffiliation: "MBBS(CMC)", note: "For diagnostic algorithms, medical question bank audits, and exam module curation." },
-                        { name: "Dr. Subash Subedi", roleOrAffiliation: "MBBS(CMC)", note: "For clinical pharmacology rationales and system-wise high-yield revisions." },
-                        { name: "Binit Lamsal", roleOrAffiliation: "Technical Contributor", note: "For platform performance optimization, simulation engine architecture, and user workflows." },
-                        { name: "Roshan Adhikari", roleOrAffiliation: "Content Contributor", note: "For comprehensive curriculum structuring and study resource development." },
-                        { name: "Aayush Ghimire", roleOrAffiliation: "Content Contributor", note: "For question bank verification, exam analytics review, and academic coordination." }
-                      ]
-                  ).map((st, idx) => (
+                  {advisors.map((st, idx) => (
                     <div
                       key={idx}
                       className={`p-4 rounded-2xl border space-y-2 flex flex-col justify-between ${
@@ -2144,13 +1807,13 @@ export default function LandingPage({
                     >
                       <div>
                         <h4 className={`font-bold text-sm leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>{st.name}</h4>
-                        <p className="text-[11px] text-emerald-500 font-semibold mt-0.5">{st.role || st.roleOrAffiliation}</p>
+                        <p className="text-[11px] text-emerald-500 font-semibold mt-0.5">{st.designation || st.role}</p>
                       </div>
-                      {(st.hospital || st.note) && (
+                      {(st.description || st.hospital || st.note) && (
                         <p className={`text-[11px] p-2.5 rounded-xl border leading-relaxed ${
                           isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
                         }`}>
-                          {st.hospital || st.note}
+                          {st.description || st.hospital || st.note}
                         </p>
                       )}
                     </div>
@@ -2163,19 +1826,19 @@ export default function LandingPage({
             <div className={`max-w-4xl mx-auto p-6 sm:p-8 rounded-3xl border text-center space-y-4 ${
               isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
             }`}>
-              <h3 className="text-xl font-bold">Have Questions or Need Guidance?</h3>
+              <h3 className="text-xl font-bold">{content.contactTitle}</h3>
               <p className={`text-xs sm:text-sm max-w-xl mx-auto ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Our academic team is available to assist you with subscription queries, question discussions, or institutional packages.
+                {content.contactDescription}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs font-bold">
                 <span className={`px-3.5 py-2 rounded-xl ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
-                  Email: support@prepzaa.com
+                  {content.contactEmail}
                 </span>
                 <span className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                  WhatsApp / Viber: +977-9860392540
+                  {content.contactPhone}
                 </span>
                 <span className={`px-3.5 py-2 rounded-xl ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
-                  Pokhara, Nepal
+                  {content.contactLocation}
                 </span>
               </div>
             </div>
@@ -2196,55 +1859,49 @@ export default function LandingPage({
               <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center">
                 <Stethoscope className="w-4.5 h-4.5 text-slate-900" />
               </div>
-              <span className="font-extrabold text-lg tracking-tight">
-                {cmsContent?.brandName?.toLowerCase() === "prepzaa" ? (
+              <span className="break-words font-extrabold text-lg tracking-tight">
+                {brandName.toLowerCase() === "prepzaa" ? (
                   <>
                     <span className={isDark ? "text-white" : "text-slate-900"}>Prep</span>
                     <span className="text-emerald-500">Zaa</span>
                   </>
                 ) : (
-                  <span className={isDark ? "text-white" : "text-slate-900"}>{cmsContent?.brandName || "PrepZaa"}</span>
+                  <span className={isDark ? "text-white" : "text-slate-900"}>{brandName}</span>
                 )}
               </span>
             </div>
             <p className="text-xs leading-relaxed">
-              Nepal's leading competitive exam simulation platform for Medical, Engineering (IOE), Nursing (NLEN), Licensing (NMCLE), and Loksewa examinations.
+              {content.footerDescription}
             </p>
           </div>
 
-          <div>
-            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>Medical & PG Exams</h4>
-            <ul className="space-y-1.5 text-xs">
-              <li><button onClick={() => handleOpenExamDetail("mec-pg")} className="hover:text-emerald-500 text-left transition-colors">MECEE-PG MD/MS</button></li>
-              <li><button onClick={() => handleOpenExamDetail("mec-ug")} className="hover:text-emerald-500 text-left transition-colors">MECEE-BL (MBBS / BDS Entrance)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("mec-mds")} className="hover:text-emerald-500 text-left transition-colors">MECEE-PG-MDS</button></li>
-              <li><button onClick={() => handleOpenExamDetail("mec-mph")} className="hover:text-emerald-500 text-left transition-colors">MECEE-MPH/MSPH</button></li>
-            </ul>
+          <div className="md:col-span-3">
+            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
+              {content.footerExamsTitle}
+            </h4>
+            {targetExams.length > 0 ? (
+              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
+                {targetExams.map((exam) => (
+                  <li key={exam.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenExamDetail(String(exam.id))}
+                      className="hover:text-emerald-500 text-left transition-colors cursor-pointer truncate max-w-full"
+                    >
+                      {exam.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-500">
+                No exams available yet.
+              </p>
+            )}
           </div>
 
           <div>
-            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>Licensing & Nursing</h4>
-            <ul className="space-y-1.5 text-xs">
-              <li><button onClick={() => handleOpenExamDetail("nmcle")} className="hover:text-emerald-500 text-left transition-colors">NMCLE (Medical Officer Licensing)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("nmcle-bds")} className="hover:text-emerald-500 text-left transition-colors">NMCLE BDS (Dental Licensing)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("nlen-bsc")} className="hover:text-emerald-500 text-left transition-colors">NLEN BSc Nursing Licensing</button></li>
-              <li><button onClick={() => handleOpenExamDetail("nlen-pcl")} className="hover:text-emerald-500 text-left transition-colors">NLEN PCL Nursing Licensing</button></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>Loksewa & Engineering</h4>
-            <ul className="space-y-1.5 text-xs">
-              <li><button onClick={() => handleOpenExamDetail("loksewa")} className="hover:text-emerald-500 text-left transition-colors">Loksewa Medical Officer (8th Level)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("loksewa-staff-nurse")} className="hover:text-emerald-500 text-left transition-colors">Loksewa Staff Nurse (5th Level)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("loksewa-nursing-officer")} className="hover:text-emerald-500 text-left transition-colors">Loksewa Nursing Officer (B.Sc. Nursing)</button></li>
-              <li><button onClick={() => handleOpenExamDetail("loksewa-pho")} className="hover:text-emerald-500 text-left transition-colors">Loksewa Public Health Officer</button></li>
-              <li><button onClick={() => handleOpenExamDetail("ioe")} className="hover:text-emerald-500 text-left transition-colors">IOE Engineering Entrance (Pulchowk)</button></li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>Candidate Portal</h4>
+            <h4 className={`font-bold text-xs uppercase tracking-wider mb-3 ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>{content.footerPortalTitle}</h4>
             <div className="space-y-2">
               <button
                 onClick={onLoginClick}
@@ -2252,13 +1909,13 @@ export default function LandingPage({
                   isDark ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800' : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100 shadow-sm'
                 }`}
               >
-                Candidate Log In
+                {content.footerLoginButton}
               </button>
               <button
                 onClick={onSignUpClick}
                 className="w-full py-2 px-3 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
               >
-                Create Free Account
+                {content.signupButton}
               </button>
             </div>
           </div>
@@ -2269,131 +1926,53 @@ export default function LandingPage({
           isDark ? 'border-slate-800/80' : 'border-slate-300'
         }`}>
           <div>
-            © {new Date().getFullYear()} {cmsContent?.brandName || "PrepZaa"}. All rights reserved.
+            © {new Date().getFullYear()} {brandName}. {content.copyrightNotice}
           </div>
           <div className="flex gap-4 font-medium">
-            <span 
-              onClick={() => setShowPrivacyModal(true)} 
-              className="hover:text-emerald-500 cursor-pointer transition-colors"
-            >
-              Privacy Policy
-            </span>
-            <span 
-              onClick={() => setShowTermsModal(true)} 
-              className="hover:text-emerald-500 cursor-pointer transition-colors"
-            >
-              Terms of Service
-            </span>
+            {content.privacyBody && (
+              <button type="button" onClick={() => setOpenPolicy("privacy")} className="text-left transition-colors hover:underline">
+                {content.privacyLink}
+              </button>
+            )}
+            {content.termsBody && (
+              <button type="button" onClick={() => setOpenPolicy("terms")} className="text-left transition-colors hover:underline">
+                {content.termsLink}
+              </button>
+            )}
           </div>
         </div>
       </footer>
 
-      {/* ---------------- TERMS & CONDITIONS MODAL ---------------- */}
-      {showTermsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200 text-left">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 max-h-[80vh] overflow-y-auto text-slate-300">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-bold text-white">Terms and Conditions</h3>
-              </div>
-              <button 
-                onClick={() => setShowTermsModal(false)}
-                className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
+      </>}
+      {openPolicy && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => setOpenPolicy(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="landing-policy-title"
+            className={`max-h-[85dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border p-5 shadow-2xl sm:p-6 ${isDark ? 'border-slate-800 bg-slate-900 text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`}
+            onClick={event => event.stopPropagation()}
+            onKeyDown={event => { if (event.key === 'Escape') setOpenPolicy(null); }}
+          >
+            <div className={`flex items-start justify-between gap-3 border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+              <h2 id="landing-policy-title" className="font-bold">{content[`${openPolicy}Title`]}</h2>
+              <button type="button" autoFocus aria-label="Close policy" onClick={() => setOpenPolicy(null)} className="rounded-lg p-1 hover:bg-slate-500/10">
+                <X className="size-5" />
               </button>
             </div>
-            
-            <div className="space-y-3.5 text-xs font-sans leading-relaxed">
-              <p className="text-slate-400 font-semibold text-[10px] uppercase tracking-wider">Last updated: July 2026</p>
-              
-              <h4 className="text-white font-bold font-sans">1. Acceptance of Terms</h4>
-              <p>
-                By creating an account or accessing the PrepZaa Study Smart, you explicitly agree to bind yourself legally to these Terms and Conditions. These terms govern all uses of PrepZaa services, mock examinations, past papers, and AI-powered medical tutoring elements.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">2. Educational Purposes and Disclaimers</h4>
-              <p>
-                PrepZaa is strictly an educational support system designed to help medical students and professionals prepare for board examinations (MECEE-BL, MECEE-PG, NMCLE, and Loksewa). All study explanations, MNEMONICS, and AI concepts are optimized for high-yield recall, but DO NOT constitute official medical diagnoses, clinical guidelines, or standard treatment advice.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">3. Account Integrity & Verification</h4>
-              <p>
-                To maintain licensing integrity, users must register using a legitimate email address. Verification via a secure One-Time Password (OTP) is mandatory to activate account privileges and protect exam attempt metrics.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">4. Intellectual Property & Fair Use</h4>
-              <p>
-                All original exam-style questions, Mnemonics, AI breakdown templates, and design configurations are property of PrepZaa. Sharing premium unlocked sets or duplicating content outside of personal study use is strictly forbidden.
-              </p>
-            </div>
-
-            <div className="flex justify-end pt-3">
-              <button
-                onClick={() => setShowTermsModal(false)}
-                className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition-all cursor-pointer"
-              >
-                I Understand
+            {content[`${openPolicy}Updated`] && <p className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>{content[`${openPolicy}Updated`]}</p>}
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{content[`${openPolicy}Body`]}</p>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setOpenPolicy(null)} className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400">
+                {content[`${openPolicy}Button`]}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
-
-      {/* ---------------- PRIVACY POLICY MODAL ---------------- */}
-      {showPrivacyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200 text-left">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-4 max-h-[80vh] overflow-y-auto text-slate-300">
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-bold text-white">Privacy Policy</h3>
-              </div>
-              <button 
-                onClick={() => setShowPrivacyModal(false)}
-                className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <div className="space-y-3.5 text-xs font-sans leading-relaxed">
-              <p className="text-slate-400 font-semibold text-[10px] uppercase tracking-wider">Last updated: July 2026</p>
-              
-              <h4 className="text-white font-bold font-sans">1. Information We Collect</h4>
-              <p>
-                When registering on PrepZaa, we securely store your email address, full name, age, gender/sex, and preferred board exam targets. This data is explicitly used to personalize study recommendations, generate practice reports, and calculate leaderboard standouts.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">2. Exam Tracking & Analytics</h4>
-              <p>
-                We store your study attempts, active exam answers, timing statistics, and bookmark selections in server logs and browser cookies. This allows you to retain historical report summaries, view wrong-answer lists, and track progress over time without losing progress.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">3. Security and OTP Verification</h4>
-              <p>
-                Your security is paramount. We protect account registrations by triggering a secure OTP (One-Time Password) code to ensure email authenticity and protect from unauthorized credential use.
-              </p>
-
-              <h4 className="text-white font-bold font-sans">4. Cookies Notice</h4>
-              <p>
-                We use browser-based local storage and persistent cookies to record visual configuration states (such as active light/dark theme preference) and maintain safe log-in sessions. By registering, you explicitly accept this cookie storage design.
-              </p>
-            </div>
-
-            <div className="flex justify-end pt-3">
-              <button
-                onClick={() => setShowPrivacyModal(false)}
-                className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition-all cursor-pointer"
-              >
-                Accept Policy
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }

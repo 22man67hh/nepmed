@@ -3,6 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export interface Exam {
+  id: number | string;
+  name: string;
+  slug?: string | null;
+  code?: string | null;
+  description?: string | null;
+  status?: "active" | "inactive";
+  image?: string | null;
+}
+
 export interface Question {
   id: string;
   questionText: string;
@@ -10,6 +20,7 @@ export interface Question {
   correctOptionIndex: number;
   explanation: string;
   subject?: string;
+  subjectId?: string;
   topic?: string;
   referenceYear?: string;
   correctPercentage?: number;
@@ -27,6 +38,7 @@ export interface QuestionSet {
   yearOrDate?: string;
   subcategory?: string;
   questions: Question[];
+  questionCount?: number;
   isFree: boolean;
   price: number; // in NPR, e.g., 20 or 30
   durationMinutes: number; // e.g. 60
@@ -91,32 +103,32 @@ export interface UserProfile {
 export interface CMSContent {
 
   brandName: string;
-  sidebarLabels: {
-    dashboard: string;
+  sidebarLabels?: {
+    dashboard?: string;
     set_practice?: string;
-    practice: string;
-    bookmarks: string;
-    history: string;
-    leaderboard: string;
-    forum: string;
+    practice?: string;
+    bookmarks?: string;
+    history?: string;
+    leaderboard?: string;
+    forum?: string;
     subscription?: string;
     refer_earn?: string;
-    about: string;
-    admin: string;
+    about?: string;
+    admin?: string;
   };
-  dashboardLabels: {
-    preparingFor: string;
-    papersAvailable: string;
-    browseButton: string;
-    arenaTitle: string;
-    arenaSubtitle: string;
-    allPapersButton: string;
-    arenaSelectSubtitle: string;
+  dashboardLabels?: {
+    preparingFor?: string;
+    papersAvailable?: string;
+    browseButton?: string;
+    arenaTitle?: string;
+    arenaSubtitle?: string;
+    allPapersButton?: string;
+    arenaSelectSubtitle?: string;
   };
-  examDescriptions: {
+  examDescriptions?: {
     [examKey: string]: string;
   };
-  aboutUsLabels: {
+  aboutUsLabels?: {
     heroTitle: string;
     heroDescription: string;
     teamTitle: string;
@@ -129,7 +141,7 @@ export interface CMSContent {
     phoneTitle: string;
     phoneText: string;
   };
-  editorialTeam: {
+  editorialTeam?: {
     name: string;
     role: string;
     institution: string;
@@ -155,7 +167,7 @@ export interface CMSContent {
     description: string;
     price: number;
   }[];
-  loginLabels: {
+  loginLabels?: {
     brandName: string;
     brandSubtitle: string;
     signupGoogleButton: string;
@@ -168,6 +180,7 @@ export interface CMSContent {
   sidebarItems?: {
     id: string;
     label: string;
+    route?: string;
     enabled: boolean;
     order: number;
   }[];

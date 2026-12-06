@@ -48,10 +48,10 @@ import {
   Database,
   Users
 } from "lucide-react";
-import { QuestionSet, Question } from "../types";
+import { QuestionSet, Question, Exam } from "../types";
 import { generateQuestionIdForSubject, retagAllQuestions } from "../subjectsData";
 import RichTextEditor from "./RichTextEditor";
-import { PagesManagerTab } from "./admin/PagesManagerTab";
+import { PagesManagerTab, type PagesManagerProps } from "./admin/PagesManagerTab";
 import { TeamsTab } from "./admin/TeamsTab";
 
 // Modular Subcomponents Imports
@@ -69,16 +69,19 @@ import { PremiumPackagesTab } from "./admin/PremiumPackagesTab";
 
 interface CustomAdminPanelProps {
   allSets: QuestionSet[];
-  onSaveSets: (sets: QuestionSet[]) => void;
+  areSetsLoading: boolean;
+  onSaveSets: React.Dispatch<React.SetStateAction<QuestionSet[]>>;
   independentQuestions?: Question[];
-  onSaveIndependentQuestions?: (questions: Question[]) => void;
+  onSaveIndependentQuestions?: React.Dispatch<React.SetStateAction<Question[]>>;
   userDraftQuestions?: Question[];
   onSaveUserDraftQuestions?: (questions: Question[]) => void;
   targetExam?: string;
   cmsContent?: any;
   onSaveCMSContent?: (newContent: any) => Promise<boolean>;
   onLogout?: () => void;
-  dbExams?: any[];
+  dbExams: Exam[];
+  onExamsChange: (exams: Exam[]) => void;
+  pageSettings: PagesManagerProps;
   dbSubjects?: any[];
   dbTopics?: any[];
   theme?: "dark" | "light";
@@ -313,6 +316,7 @@ function parseCSVToQuestions(csvText: string, defaultSubject: string, defaultTop
 
 export default function CustomAdminPanel({
   allSets,
+  areSetsLoading,
   onSaveSets,
   independentQuestions = [],
   onSaveIndependentQuestions = () => { },
@@ -322,7 +326,9 @@ export default function CustomAdminPanel({
   cmsContent,
   onSaveCMSContent,
   onLogout,
-  dbExams: dbExamsProp = [],
+  dbExams,
+  onExamsChange,
+  pageSettings,
   dbSubjects: dbSubjectsProp = [],
   dbTopics: dbTopicsProp = [],
   theme = "dark",
@@ -344,18 +350,18 @@ export default function CustomAdminPanel({
         if (!activeEditSet || activeEditSet.id !== setId) {
           setActiveEditSet(JSON.parse(JSON.stringify(foundSet)));
         }
-      } else {
+      } else if (!areSetsLoading) {
         navigate("/admin/mcq-editor");
       }
     } else if (location.pathname === "/admin/mcq-editor/create") {
-      if (!activeEditSet || !activeEditSet.id.startsWith("set-new")) {
+      if (!activeEditSet || !activeEditSet.id.startsWith("set-new-")) {
         setActiveEditSet({
           id: `set-new-${Date.now()}`,
           title: "",
           examType: "mec-ug",
           type: "mock-test",
           questions: [],
-          timeLimitMinutes: 180,
+          durationMinutes: 60,
           price: 0,
           isFree: true,
           correctMarks: 1,
@@ -367,7 +373,7 @@ export default function CustomAdminPanel({
         setActiveEditSet(null);
       }
     }
-  }, [location.pathname, allSets]);
+  }, [location.pathname, allSets, areSetsLoading]);
 
   // App message / Notification state
   const [message, setMessage] = useState("");
@@ -401,16 +407,10 @@ export default function CustomAdminPanel({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Live Database Synchronized States
-  const [dbExams, setDbExams] = useState<any[]>(dbExamsProp);
   const [dbSubjects, setDbSubjects] = useState<any[]>(dbSubjectsProp);
   const [dbTopics, setDbTopics] = useState<any[]>(dbTopicsProp);
-  const [examsLoading, setExamsLoading] = useState(false);
   const [subjectsLoading, setSubjectsLoading] = useState(false);
   const [topicsLoading, setTopicsLoading] = useState(false);
-
-  useEffect(() => {
-    if (dbExamsProp.length > 0) setDbExams(dbExamsProp);
-  }, [dbExamsProp]);
 
   useEffect(() => {
     if (dbSubjectsProp.length > 0) setDbSubjects(dbSubjectsProp);
@@ -493,21 +493,18 @@ export default function CustomAdminPanel({
   const [customSubjectRows, setCustomSubjectRows] = useState<Record<number, boolean>>({});
   const [richCellEdit, setRichCellEdit] = useState<{ rIdx: number; cIdx: number; value: string } | null>(null);
 
-  // Fetch live DB items on mount
+  // Refresh the shared exam list after an admin change.
   const fetchExams = async () => {
-    setExamsLoading(true);
     try {
       const res = await fetch("/api/exams");
       if (res.ok) {
         const data = await res.json();
         if (data.status && Array.isArray(data.exams)) {
-          setDbExams(data.exams);
+          onExamsChange(data.exams);
         }
       }
     } catch (e) {
       console.error("Failed to load exams:", e);
-    } finally {
-      setExamsLoading(false);
     }
   };
 
@@ -550,7 +547,6 @@ export default function CustomAdminPanel({
   };
 
   useEffect(() => {
-    fetchExams();
     fetchSubjects();
     fetchTopics();
   }, []);
@@ -1140,7 +1136,7 @@ export default function CustomAdminPanel({
                 type="button"
                 onClick={() => setCsvTab("spreadsheet")}
                 className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${csvTab === "spreadsheet"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/10"
+                  ? "admin-button-success shadow-md shadow-emerald-600/10"
                   : "text-slate-400 hover:text-white"
                   }`}
               >
@@ -1150,7 +1146,7 @@ export default function CustomAdminPanel({
                 type="button"
                 onClick={() => setCsvTab("raw")}
                 className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${csvTab === "raw"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/10"
+                  ? "admin-button-success shadow-md shadow-emerald-600/10"
                   : "text-slate-400 hover:text-white"
                   }`}
               >
@@ -1166,7 +1162,7 @@ export default function CustomAdminPanel({
                     const newRow = ["", "", "", "", "", "", "0", "", "", ""];
                     setGridRows([...gridRows, newRow]);
                   }}
-                  className="bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-md shadow-violet-600/15"
+                  className="admin-button-primary text-[11px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-md shadow-violet-600/15"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Row</span>
@@ -1210,7 +1206,7 @@ export default function CustomAdminPanel({
                 <button
                   type="button"
                   onClick={handleExportCSV}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-md shadow-emerald-600/15"
+                  className="admin-button-success text-[11px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-md shadow-emerald-600/15"
                   title="Export the spreadsheet contents as a .csv file"
                 >
                   <Download className="w-4 h-4" />
@@ -1228,7 +1224,7 @@ export default function CustomAdminPanel({
                       }
                     );
                   }}
-                  className="bg-red-500/10 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/20 text-[11px] font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all"
+                  className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-[11px] font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Clear All</span>
@@ -1262,7 +1258,7 @@ export default function CustomAdminPanel({
                     setPastedExcelText("");
                     setShowPasteArea(false);
                   }}
-                  className="bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold px-4 py-1.5 rounded-lg cursor-pointer transition-colors"
+                  className="admin-button-warning text-[10px] font-bold px-4 py-1.5 rounded-lg cursor-pointer transition-colors"
                 >
                   Parse & Append Rows
                 </button>
@@ -1324,7 +1320,7 @@ export default function CustomAdminPanel({
                     <button
                       type="button"
                       onClick={() => setGridRows([["", "", "", "", "", "", "0", "", "", ""]])}
-                      className="mt-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition-all cursor-pointer shadow-md"
+                      className="mt-4 admin-button-success font-bold text-xs px-5 py-2.5 rounded-xl transition-all cursor-pointer shadow-md"
                     >
                       Create First Row
                     </button>
@@ -1590,7 +1586,7 @@ export default function CustomAdminPanel({
             <button
               type="button"
               onClick={handleSaveCSVModal}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-6 py-2.5 rounded-xl transition-all shadow-lg shadow-emerald-600/15 cursor-pointer flex items-center gap-1.5"
+              className="admin-button-success font-extrabold text-xs px-6 py-2.5 rounded-xl transition-all shadow-lg shadow-emerald-600/15 cursor-pointer flex items-center gap-1.5"
             >
               <Save className="w-4 h-4" />
               <span>Save & Apply Changes</span>
@@ -1642,7 +1638,7 @@ export default function CustomAdminPanel({
                       setGridRows(copy);
                       setRichCellEdit(null);
                     }}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-5 py-2 rounded-xl shadow-lg shadow-emerald-600/15 cursor-pointer"
+                    className="admin-button-success font-extrabold text-xs px-5 py-2 rounded-xl shadow-lg shadow-emerald-600/15 cursor-pointer"
                   >
                     Apply to Cell
                   </button>
@@ -1658,7 +1654,7 @@ export default function CustomAdminPanel({
 
 
   return (
-    <div className="h-screen bg-slate-950 text-slate-100 flex font-sans w-full relative overflow-hidden">
+    <div className="admin-panel h-screen bg-slate-950 text-slate-100 flex font-sans w-full relative overflow-hidden">
 
       {/* Mobile Menu Backdrop */}
       {isMobileMenuOpen && (
@@ -1747,7 +1743,7 @@ export default function CustomAdminPanel({
             <button
               onClick={() => { setAdminTab("packages"); if (window.innerWidth < 768) setIsMobileMenuOpen(false); }}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "packages"
-                  ? "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-500/20"
+                  ? "admin-button-success shadow-lg shadow-emerald-500/20"
                   : "text-slate-400 hover:text-white hover:bg-slate-800/80"
                 }`}
             >
@@ -1757,7 +1753,7 @@ export default function CustomAdminPanel({
             <button
               onClick={() => { setAdminTab("teams"); if (window.innerWidth < 768) setIsMobileMenuOpen(false); }}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "teams"
-                  ? "bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-500/20"
+                  ? "admin-button-success shadow-lg shadow-emerald-500/20"
                   : "text-slate-400 hover:text-white hover:bg-slate-800/80"
                 }`}
             >
@@ -1898,11 +1894,13 @@ export default function CustomAdminPanel({
             {/* Theme Toggle Button */}
             {setTheme && (
               <button
+                type="button"
                 onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                 className="p-1.5 rounded-xl bg-slate-950/60 hover:bg-slate-800/40 border border-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer flex items-center justify-center"
                 aria-label="Toggle Theme"
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               >
-                {theme === "dark" ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-indigo-400" />}
+                {theme === "dark" ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-indigo-600" />}
               </button>
             )}
             {/* Target Exam display removed per instruction */}
@@ -1959,8 +1957,11 @@ export default function CustomAdminPanel({
           )}
 
           {adminTab === "papers" && (
-            activeEditSet ? (
+            areSetsLoading ? (
+              <p role="status" className="p-4 text-sm text-slate-400">Loading question sets…</p>
+            ) : activeEditSet ? (
               <EditSetOverlay
+                key={activeEditSet.id}
                 activeEditSet={activeEditSet}
                 setActiveEditSet={(val) => {
                   if (val === null) {
@@ -1985,8 +1986,7 @@ export default function CustomAdminPanel({
               <PapersTab
                 allSets={allSets}
                 onSaveSets={onSaveSets}
-                cmsTargetExams={dbExams}
-                cmsContent={cmsContent}
+                exams={dbExams}
                 setMessage={setMessage}
                 askConfirmation={askConfirmation}
                 handleEditClick={handleEditClick}
@@ -2015,6 +2015,7 @@ export default function CustomAdminPanel({
               handleOpenCSVEditorForSubject={handleOpenCSVEditorForSubject}
               dbSubjects={dbSubjects}
               dbTopics={dbTopics}
+              dbExams={dbExams}
             />
           )}
 
@@ -2043,7 +2044,7 @@ export default function CustomAdminPanel({
           )}
 
           {adminTab === "cms" && (
-            <PagesManagerTab />
+            <PagesManagerTab {...pageSettings} />
           )}
         </div>
       </main>
@@ -2091,7 +2092,7 @@ export default function CustomAdminPanel({
                   setConfirmModal(null);
                   onConfirmAction();
                 }}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-5.5 py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-600/15"
+                className="admin-button-success font-extrabold text-xs px-5.5 py-2.5 rounded-xl transition-all cursor-pointer shadow-lg shadow-emerald-600/15"
               >
                 Confirm Yes
               </button>

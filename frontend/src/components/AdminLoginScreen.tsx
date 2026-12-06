@@ -149,7 +149,7 @@ export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenPro
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-violet-600 hover:bg-violet-500 active:bg-violet-700 text-white font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-violet-600/10 disabled:opacity-50 mt-2"
+            className="w-full admin-button-primary font-bold py-3 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-violet-600/10 disabled:opacity-50 mt-2"
           >
             {isLoading ? (
               <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
