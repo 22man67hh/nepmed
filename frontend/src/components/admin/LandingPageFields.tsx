@@ -27,7 +27,7 @@ export function LandingPageFields({ value, onChange }: LandingPageFieldsProps) {
         <details key={section} open={section === "Hero"} className="rounded-xl border border-slate-800 p-4">
           <summary className="cursor-pointer font-semibold text-slate-100">{section}</summary>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {fields.map(key => (
+            {fields.filter(key => !key.startsWith("nav")).map(key => (
               <PageTextField
                 key={key}
                 label={fieldLabel(key)}

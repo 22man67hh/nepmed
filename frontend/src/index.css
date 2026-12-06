@@ -367,3 +367,91 @@ input[type="range"] {
 .public-landing .landing-link:hover {
   text-decoration: underline;
 }
+
+.landing-home {
+  --landing-border: #29384c;
+  --landing-card: #101c2d;
+  --landing-muted: #a8b8cb;
+  --landing-accent-surface: #133139;
+  --landing-hover: #182c3d;
+  --landing-band: #101e2b;
+  --landing-glow: #153c3f;
+}
+
+.public-landing[data-theme="light"] .landing-home {
+  --landing-border: #cddbdc;
+  --landing-card: #ffffff;
+  --landing-muted: #475569;
+  --landing-accent-surface: #ddf4ee;
+  --landing-hover: #edf7f5;
+  --landing-band: #ecf6f5;
+  --landing-glow: #d3eee7;
+}
+
+.landing-home-heading {
+  font-size: clamp(1.6rem, 4vw, 2.625rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.landing-home-description {
+  margin-top: 0.625rem;
+  color: var(--landing-muted);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.landing-home-muted { color: var(--landing-muted); }
+
+.landing-home-card {
+  background: var(--landing-card);
+  border: 1px solid var(--landing-border);
+}
+
+.landing-home-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--landing-border);
+  border-radius: 0.75rem;
+  background: var(--landing-card);
+  padding: 0.625rem 0.875rem;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.landing-home-outline:hover,
+.landing-home-interactive:hover,
+.landing-paper-row:hover {
+  background-color: var(--landing-hover);
+}
+
+.landing-review-arrow {
+  width: 2.5rem;
+  height: 2.5rem;
+  justify-content: center;
+  padding: 0;
+}
+
+.landing-home-icon {
+  background-color: var(--landing-accent-surface);
+  color: var(--color-emerald-400);
+}
+
+.public-landing[data-theme="light"] .landing-home-icon { color: var(--color-emerald-700); }
+
+.landing-featured-exam {
+  background: radial-gradient(ellipse at 90% 4%, #277d78, transparent 52%), #152b43;
+}
+
+.landing-paper-band {
+  border-color: var(--landing-border);
+  background: radial-gradient(ellipse at 8% 10%, var(--landing-glow), transparent 65%), var(--landing-band);
+}
+
+.landing-signup-band {
+  background: radial-gradient(ellipse at 90% 0%, #14665e, transparent 57%), linear-gradient(120deg, #101f32, #0c3e3b);
+}

@@ -1,7 +1,8 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { Edit2, Eye, EyeOff, LayoutTemplate, Plus, RotateCcw, Route, Save, Trash2, X } from "lucide-react";
-import { landingEditorKeys } from "../../landingContent";
+import { defaultLandingNavigation, landingEditorKeys, readLandingContent } from "../../landingContent";
 import { pageObject, readPageContent, type PageObject, type PageRecord, type PageValue } from "../../pageContent";
+import { normalizePageRoute, readPageNavigation, type PageNavigationItem } from "../../pageNavigation";
 import { LandingPageFields } from "./LandingPageFields";
 import { fieldLabel, pageInputClass, PageContentFields, PageTextField } from "./PageContentFields";
 
@@ -155,7 +156,12 @@ export function PagesManagerTab({ pages, loading, error, reload, onPagesChange, 
                 <PageTextField label="Slug" value={draft.slug} required onChange={slug => setDraft({ ...draft, slug })} />
               )}
             </div>
-            {draftSlug === "landing-page" && <LandingPageFields value={draftObject} onChange={updateContent} />}
+            {draftSlug === "landing-page" && (
+              <>
+                <PageNavigationFields value={draftObject} field="navbarItems" defaults={defaultLandingNavigation(readLandingContent(draftObject))} pages={pages} onChange={updateContent} />
+                <LandingPageFields value={draftObject} onChange={updateContent} />
+              </>
+            )}
             {draftSlug === "user-dashboard" && (
               <DashboardFields value={draftObject} defaults={defaults} pages={pages} onChange={updateContent} />
             )}
@@ -238,15 +244,7 @@ export function PagesManagerTab({ pages, loading, error, reload, onPagesChange, 
   );
 }
 
-interface SidebarNavItemConfig {
-  id: string;
-  label: string;
-  route: string;
-  enabled: boolean;
-  order: number;
-}
-
-const FALLBACK_SIDEBAR_ITEMS: SidebarNavItemConfig[] = [
+const FALLBACK_SIDEBAR_ITEMS: PageNavigationItem[] = [
   { id: "dashboard", label: "Dashboard", route: "/dashboard", enabled: true, order: 1 },
   { id: "set_practice", label: "Set wise Practice", route: "/set_practice", enabled: true, order: 2 },
   { id: "practice", label: "Subject Wise Practice", route: "/practice", enabled: true, order: 3 },
@@ -258,33 +256,6 @@ const FALLBACK_SIDEBAR_ITEMS: SidebarNavItemConfig[] = [
   { id: "refer_earn", label: "Refer & Earn", route: "/refer_earn", enabled: true, order: 9 },
   { id: "about", label: "About Us & Support", route: "/about", enabled: true, order: 10 }
 ];
-
-function normalizeSidebarItems(raw: unknown): SidebarNavItemConfig[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-    .filter(item => String(item.id || "") !== "admin")
-    .map((item, idx) => {
-      const id = String(item.id || `nav-${idx + 1}`);
-      const rawRoute = typeof item.route === "string" && item.route.trim()
-        ? item.route.trim()
-        : `/${id}`;
-      return {
-        id,
-        label: typeof item.label === "string" ? item.label : id,
-        route: rawRoute,
-        enabled: item.enabled !== false,
-        order: typeof item.order === "number" && !Number.isNaN(item.order) ? item.order : idx + 1
-      };
-    });
-}
-
-function normalizeRouteInput(routeValue: string): string {
-  const trimmed = routeValue.trim();
-  if (!trimmed) return "";
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-}
 
 const DEFAULT_DASHBOARD_LABELS: PageObject = {
   preparingFor: "Currently Preparing For",
@@ -306,41 +277,57 @@ function DashboardFields({ value, defaults, pages, onChange }: {
   const rawDefaultLabels = pageObject(defaults.dashboardLabels);
   const defaultLabels = Object.keys(rawDefaultLabels).length > 0 ? rawDefaultLabels : DEFAULT_DASHBOARD_LABELS;
 
-  const defaultSidebarItems = (() => {
-    const parsedDefaults = normalizeSidebarItems(defaults.sidebarItems);
-    return parsedDefaults.length > 0 ? parsedDefaults : FALLBACK_SIDEBAR_ITEMS;
-  })();
+  const parsedDefaults = readPageNavigation(defaults.sidebarItems);
+  return (
+    <div className="space-y-5">
+      <PageNavigationFields value={value} field="sidebarItems" defaults={parsedDefaults.length ? parsedDefaults : FALLBACK_SIDEBAR_ITEMS} pages={pages} onChange={onChange} />
+      <div className="grid gap-4 rounded-xl border border-slate-800 p-4 sm:grid-cols-2">
+        {Object.entries({ ...defaultLabels, ...dashboardLabels }).map(([name, text]) => (
+          <PageTextField
+            key={name}
+            label={fieldLabel(name)}
+            value={typeof text === "string" ? text : ""}
+            multiline={typeof defaultLabels[name] === "string" && defaultLabels[name].length > 70}
+            onChange={text => onChange({ ...value, dashboardLabels: { ...dashboardLabels, [name]: text } })}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
-  const sidebarItems = Array.isArray(value.sidebarItems)
-    ? normalizeSidebarItems(value.sidebarItems)
-    : defaultSidebarItems;
-
-  const sortedSidebarItems = [...sidebarItems].sort((a, b) => a.order - b.order);
+function PageNavigationFields({ value, field, defaults, pages, onChange }: {
+  value: PageObject;
+  field: "navbarItems" | "sidebarItems";
+  defaults: PageNavigationItem[];
+  pages: PageRecord[];
+  onChange: (value: PageObject) => void;
+}) {
+  const isNavbar = field === "navbarItems";
+  const items = Array.isArray(value[field]) ? readPageNavigation(value[field]) : defaults;
+  const sortedItems = [...items].sort((a, b) => a.order - b.order);
+  const routeOptions = `${field}-page-routes`;
 
   const [newLabel, setNewLabel] = useState("");
   const [newRoute, setNewRoute] = useState("");
   const [newEnabled, setNewEnabled] = useState(true);
 
-  const commitSidebarItems = (nextItems: SidebarNavItemConfig[]) => {
+  const commitSidebarItems = (nextItems: PageNavigationItem[]) => {
     onChange({
       ...value,
-      sidebarItems: nextItems as unknown as PageValue[]
+      [field]: nextItems
     });
   };
 
-  const handleUpdateItem = (id: string, patch: Partial<SidebarNavItemConfig>) => {
+  const handleUpdateItem = (id: string, patch: Partial<PageNavigationItem>) => {
     commitSidebarItems(
-      sidebarItems.map(item => (item.id === id ? { ...item, ...patch } : item))
+      items.map(item => (item.id === id ? { ...item, ...patch } : item))
     );
-  };
-
-  const handleRemoveItem = (id: string) => {
-    commitSidebarItems(sidebarItems.filter(item => item.id !== id));
   };
 
   const handleAddNavItem = () => {
     const label = newLabel.trim();
-    const route = normalizeRouteInput(newRoute);
+    const route = normalizePageRoute(newRoute);
     if (!label || !route) return;
 
     const baseId = route
@@ -352,14 +339,14 @@ function DashboardFields({ value, defaults, pages, onChange }: {
 
     let uniqueId = baseId;
     let counter = 2;
-    while (sidebarItems.some(item => item.id === uniqueId)) {
+    while (uniqueId === "admin" || items.some(item => item.id === uniqueId)) {
       uniqueId = `${baseId}_${counter}`;
       counter += 1;
     }
 
-    const maxOrder = sidebarItems.reduce((max, item) => Math.max(max, item.order), 0);
+    const maxOrder = items.reduce((max, item) => Math.max(max, item.order), 0);
     commitSidebarItems([
-      ...sidebarItems,
+      ...items,
       {
         id: uniqueId,
         label,
@@ -385,34 +372,34 @@ function DashboardFields({ value, defaults, pages, onChange }: {
           <div>
             <h4 className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Route className="size-4 text-emerald-400" />
-              <span>User Dashboard Sidebar Navigation</span>
+              <span>{isNavbar ? "Landing Page Navbar" : "User Dashboard Sidebar Navigation"}</span>
             </h4>
             <p className="mt-0.5 text-xs text-slate-400">
-              Toggle Active/Inactive to control visibility in the student sidebar, edit routes, or add new navigation routes.
+              Rename or reorder links, set routes, or turn links on and off.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => commitSidebarItems(defaultSidebarItems)}
+            onClick={() => commitSidebarItems(defaults)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white"
           >
             <RotateCcw className="size-3.5" /> Restore defaults
           </button>
         </div>
 
-        <datalist id="dashboard-page-routes">
+        <datalist id={routeOptions}>
           {availablePageRoutes.map(p => (
             <option key={p.slug} value={p.slug}>{p.title}</option>
           ))}
         </datalist>
 
         <div className="space-y-2.5">
-          {sortedSidebarItems.length === 0 ? (
+          {sortedItems.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-400">
-              No sidebar navigation items configured. Add a route below or restore defaults.
+              No navigation items configured. Add a route below or restore defaults.
             </p>
           ) : (
-            sortedSidebarItems.map(item => (
+            sortedItems.map(item => (
               <div
                 key={item.id}
                 className={`grid grid-cols-1 items-center gap-2.5 rounded-xl border p-3 sm:grid-cols-12 ${
@@ -428,7 +415,7 @@ function DashboardFields({ value, defaults, pages, onChange }: {
                   <input
                     type="text"
                     value={item.label}
-                    placeholder="Sidebar item label"
+                    aria-label={`Label for ${item.id}`}
                     onChange={e => handleUpdateItem(item.id, { label: e.target.value })}
                     className={pageInputClass}
                   />
@@ -440,11 +427,11 @@ function DashboardFields({ value, defaults, pages, onChange }: {
                   </label>
                   <input
                     type="text"
-                    list="dashboard-page-routes"
+                    list={routeOptions}
                     value={item.route}
-                    placeholder="Add route (e.g. /dashboard or /custom-page)"
+                    aria-label={`Route for ${item.id}`}
                     onChange={e => handleUpdateItem(item.id, { route: e.target.value })}
-                    onBlur={e => handleUpdateItem(item.id, { route: normalizeRouteInput(e.target.value) || `/${item.id}` })}
+                    onBlur={e => handleUpdateItem(item.id, { route: normalizePageRoute(e.target.value) || `/${item.id}` })}
                     className={`${pageInputClass} font-mono text-xs`}
                   />
                 </div>
@@ -456,6 +443,7 @@ function DashboardFields({ value, defaults, pages, onChange }: {
                   <input
                     type="number"
                     min={1}
+                    aria-label={`Order for ${item.id}`}
                     value={item.order}
                     onChange={e => handleUpdateItem(item.id, { order: Number(e.target.value) || 1 })}
                     className={`${pageInputClass} text-center`}
@@ -476,25 +464,16 @@ function DashboardFields({ value, defaults, pages, onChange }: {
                     {item.enabled ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
                     <span>{item.enabled ? "Active" : "Inactive"}</span>
                   </button>
-{/*
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveItem(item.id)}
-                    aria-label={`Remove ${item.label}`}
-                    className="rounded-lg p-2 text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                  >
-                    <Trash2 className="size-4" />
-                  </button> */}
                 </div>
               </div>
             ))
           )}
         </div>
 
-        {/* Add New Sidebar Route Placeholder Form */}
+        {/* Add Navigation Route Placeholder Form */}
         <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/50 p-3.5">
           <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-300">
-            Add New Sidebar Route
+            Add Navigation Route
           </p>
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-12">
             <label className="block space-y-1 text-xs font-semibold text-slate-300 sm:col-span-4">
@@ -512,7 +491,7 @@ function DashboardFields({ value, defaults, pages, onChange }: {
               <span>Route Path / URL</span>
               <input
                 type="text"
-                list="dashboard-page-routes"
+                list={routeOptions}
                 value={newRoute}
                 onChange={e => setNewRoute(e.target.value)}
                 placeholder="Add route (e.g. /study-guide)"
@@ -549,18 +528,6 @@ function DashboardFields({ value, defaults, pages, onChange }: {
         </div>
       </div>
 
-      {/* Dashboard Copy / Labels */}
-      <div className="grid gap-4 rounded-xl border border-slate-800 p-4 sm:grid-cols-2">
-        {Object.entries({ ...defaultLabels, ...dashboardLabels }).map(([name, text]) => (
-          <PageTextField
-            key={name}
-            label={fieldLabel(name)}
-            value={typeof text === "string" ? text : ""}
-            multiline={typeof defaultLabels[name] === "string" && defaultLabels[name].length > 70}
-            onChange={text => onChange({ ...value, dashboardLabels: { ...dashboardLabels, [name]: text } })}
-          />
-        ))}
-      </div>
     </div>
   );
 }

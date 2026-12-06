@@ -4,13 +4,16 @@
  */
 
 import React, { useState, useMemo, useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
   QuestionSet,
   Exam
 } from "../types";
 import ExamImage from "./ExamImage";
-import { landingOptionKeys, readLandingContent } from "../landingContent";
-import type { PageObject } from "../pageContent";
+import LandingHomeSections from "./LandingHomeSections";
+import { defaultLandingNavigation, isLandingNavTab, landingOptionKeys, readLandingContent, type LandingNavTab } from "../landingContent";
+import { pageObject, type PageObject, type PageRecord } from "../pageContent";
+import { isExternalPageRoute, normalizePageRoute, readPageNavigation, type PageNavigationItem } from "../pageNavigation";
 // Hardcoded imports removed as per DB-only requirement
 import { LeadershipCards } from "./LeadershipCards";
 import { 
@@ -19,7 +22,6 @@ import {
   Award, 
   Clock, 
   CheckCircle2, 
-  ChevronLeft,
   ChevronRight, 
   Sparkles, 
   ShieldCheck, 
@@ -47,7 +49,6 @@ import {
   FileCheck,
   FileText,
   Check,
-  Star,
   ChevronDown,
   UserCheck,
   Share2,
@@ -57,6 +58,7 @@ import { motion, AnimatePresence } from "motion/react";
 
 interface LandingPageProps {
   pageContent: PageObject;
+  pages: PageRecord[];
   pageAvailable: boolean;
   pageLoading: boolean;
   onReload: () => Promise<void>;
@@ -71,7 +73,7 @@ interface LandingPageProps {
   dbSubjects?: any[];
 }
 
-type Tab = 'home' | 'features' | 'exams' | 'question_banks' | 'pricing' | 'refer' | 'about' | 'exam_detail';
+const navPath = (route: string) => normalizePageRoute(route).split(/[?#]/)[0].replace(/\/+$/, "") || "/";
 
 const featureIcons: Record<string, typeof Clock> = {
   clock: Clock,
@@ -92,6 +94,7 @@ function matchesExam(set: QuestionSet, exam: Exam) {
 
 export default function LandingPage({
   pageContent,
+  pages,
   pageAvailable,
   pageLoading,
   onReload,
@@ -128,14 +131,14 @@ export default function LandingPage({
     }
   };
 
-  const [activeTab, setActiveTab] = useState<Tab>('home');
+  const { pathname, key: locationKey } = useLocation();
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [examDetail, setExamDetail] = useState<{ id: string; locationKey: string } | null>(null);
+  const selectedExamId = examDetail?.locationKey === locationKey ? examDetail.id : null;
   const [filterExam, setFilterExam] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [openFaqId, setOpenFaqId] = useState<string | null>("faq-1");
   const [openPolicy, setOpenPolicy] = useState<"privacy" | "terms" | null>(null);
-  const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
 
   // Interactive Hero Exam Simulator State
   const [heroSelectedOption, setHeroSelectedOption] = useState<number | null>(null);
@@ -158,17 +161,7 @@ export default function LandingPage({
 
   const content = useMemo(() => readLandingContent(pageContent), [pageContent]);
   const brandName = content.brandName;
-  const testimonialsList = content.testimonials;
-  const faqsList = content.faqs;
   const heroHighlightIndex = content.heroHighlight ? content.heroTitle.indexOf(content.heroHighlight) : -1;
-
-  useEffect(() => {
-    if (testimonialsList.length < 2) return;
-    const timer = setInterval(() => {
-      setActiveTestimonialIdx((prev) => (prev + 1) % testimonialsList.length);
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [testimonialsList.length]);
 
   const targetExams = useMemo(() => dbExams.filter(exam => exam.status !== "inactive").map(exam => ({
     ...exam, id: String(exam.id)
@@ -205,20 +198,56 @@ export default function LandingPage({
     return targetExams.find(exam => exam.id === selectedExamId || exam.slug === selectedExamId) || targetExams[0];
   }, [targetExams, selectedExamId]);
 
-  const handleOpenExamDetail = (examId: string) => {
-    setSelectedExamId(examId);
-    setActiveTab('exam_detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const navigation = Array.isArray(pageContent.navbarItems)
+    ? readPageNavigation(pageContent.navbarItems)
+    : defaultLandingNavigation(content);
+  const navLinks = navigation
+    .filter(link => link.enabled && link.label.trim() && link.route.trim())
+    .sort((a, b) => a.order - b.order);
+  const currentLink = navLinks.find(link => !isExternalPageRoute(link.route) && navPath(link.route) === navPath(pathname));
+  const customPage = currentLink && !isLandingNavTab(currentLink.id)
+    ? pages.find(page => !["landing-page", "user-dashboard"].includes(page.slug) && navPath(page.slug) === navPath(pathname))
+    : undefined;
+  const activeTab = selectedExamId ? "exam_detail"
+    : ["/", "/login"].includes(navPath(pathname)) ? "home"
+    : currentLink && isLandingNavTab(currentLink.id) ? currentLink.id
+    : customPage ? "custom"
+    : "unavailable";
 
-  const navLinks = [
-    { id: 'features', label: content.navFeatures },
-    { id: 'exams', label: content.navExams },
-    { id: 'question_banks', label: content.navQuestionBanks },
-    { id: 'pricing', label: content.navPricing },
-    { id: 'refer', label: content.navReferral },
-    { id: 'about', label: content.navAbout }
-  ].filter(link => link.label);
+  function openLandingTab(tab: LandingNavTab | "home") {
+    const link = navLinks.find(item => item.id === tab);
+    const route = tab === "home" ? "/login" : link?.route;
+    if (!route) return;
+    setExamDetail(null);
+    setMobileMenuOpen(false);
+    if (isExternalPageRoute(route)) {
+      window.open(route, "_blank", "noopener,noreferrer");
+      return;
+    }
+    navigate(normalizePageRoute(route));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleOpenExamDetail(examId: string) {
+    setExamDetail({ id: examId, locationKey });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function renderNavLink(link: PageNavigationItem, mobile = false) {
+    const isActive = currentLink?.id === link.id && activeTab !== "exam_detail";
+    const classes = `${mobile ? "block w-full px-3 py-2.5 text-left" : "px-3.5 py-2"} rounded-lg text-sm font-semibold transition-colors ${
+      isActive ? (isDark ? "bg-slate-800 text-emerald-400" : "bg-emerald-50 text-emerald-700")
+        : (isDark ? "text-slate-300 hover:bg-slate-800/60" : "text-slate-700 hover:bg-slate-100")
+    }`;
+    const onClick = () => {
+      setExamDetail(null);
+      setMobileMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    return isExternalPageRoute(link.route)
+      ? <a key={link.id} href={link.route} target="_blank" rel="noopener noreferrer" className={classes} onClick={() => setMobileMenuOpen(false)}>{link.label}</a>
+      : <Link key={link.id} to={normalizePageRoute(link.route)} aria-current={isActive ? "page" : undefined} className={classes} onClick={onClick}>{link.label}</Link>;
+  }
 
   return (
     <div data-theme={isDark ? "dark" : "light"} className={`public-landing min-h-screen font-sans transition-colors duration-200 ${isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
@@ -233,7 +262,7 @@ export default function LandingPage({
           
           {/* Brand Logo */}
           <button 
-            onClick={() => { setActiveTab('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onClick={() => openLandingTab("home")}
             aria-label={brandName || "Home"}
             className="group flex min-w-0 items-center gap-2.5 text-left"
           >
@@ -257,30 +286,8 @@ export default function LandingPage({
           </button>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden xl:flex flex-wrap items-center justify-center gap-1">
-            {navLinks.map(link => {
-              const isActive = activeTab === link.id;
-              return (
-                <button
-                  key={link.id}
-                  onClick={() => {
-                    setActiveTab(link.id as Tab);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors ${
-                    isActive 
-                      ? isDark 
-                        ? 'bg-slate-800 text-emerald-400' 
-                        : 'bg-emerald-50 text-emerald-700 shadow-sm'
-                      : isDark
-                        ? 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-                        : 'text-slate-700 hover:text-slate-950 hover:bg-slate-100'
-                  }`}
-                >
-                  {link.label}
-                </button>
-              );
-            })}
+          <nav aria-label="Landing navigation" className="hidden xl:flex flex-wrap items-center justify-center gap-1">
+            {navLinks.map(link => renderNavLink(link))}
           </nav>
 
           {/* Right Header Controls: Theme Switcher, Log In, Sign Up */}
@@ -344,23 +351,9 @@ export default function LandingPage({
                 isDark ? 'bg-slate-950 border-slate-800' : 'bg-white border-slate-200 shadow-lg'
               }`}
             >
-              {navLinks.map(link => (
-                <button
-                  key={link.id}
-                  onClick={() => {
-                    setActiveTab(link.id as Tab);
-                    setMobileMenuOpen(false);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold ${
-                    activeTab === link.id
-                      ? isDark ? 'bg-slate-800 text-emerald-400' : 'bg-emerald-50 text-emerald-700'
-                      : isDark ? 'text-slate-300 hover:bg-slate-900' : 'text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {link.label}
-                </button>
-              ))}
+              <nav aria-label="Mobile landing navigation" className="space-y-1">
+                {navLinks.map(link => renderNavLink(link, true))}
+              </nav>
               <div className="pt-2 flex gap-2">
                 <button 
                   onClick={() => { setMobileMenuOpen(false); onLoginClick(); }}
@@ -446,17 +439,19 @@ export default function LandingPage({
                     <ArrowRight className="w-4 h-4 text-white" />
                   </button>
 
-                  <button
-                    onClick={() => { setActiveTab('exams'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                    className={`px-5 py-3.5 rounded-lg font-semibold border flex items-center justify-center gap-2 text-sm sm:text-base transition-all active:scale-[0.98] ${
-                      isDark
-                        ? 'border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-200'
-                        : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800 shadow-xs'
-                    }`}
-                  >
-                    <BookOpen className={`w-4 h-4 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
-                    <span>{content.heroSecondaryButton}</span>
-                  </button>
+                  {navLinks.some(link => link.id === "exams") && (
+                    <button
+                      onClick={() => openLandingTab("exams")}
+                      className={`px-5 py-3.5 rounded-lg font-semibold border flex items-center justify-center gap-2 text-sm sm:text-base transition-all active:scale-[0.98] ${
+                        isDark
+                          ? 'border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-200'
+                          : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800 shadow-xs'
+                      }`}
+                    >
+                      <BookOpen className={`w-4 h-4 ${isDark ? 'text-teal-400' : 'text-teal-700'}`} />
+                      <span>{content.heroSecondaryButton}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Micro Trust Bullets */}
@@ -743,332 +738,33 @@ export default function LandingPage({
       {pageAvailable && <>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         
-        {/* ======================= TAB: HOME / LANDING ======================= */}
-        {activeTab === 'home' && (
-          <div className="space-y-16 sm:space-y-24">
+        {activeTab === "home" && (
+          <LandingHomeSections
+            content={content}
+            exams={targetExams}
+            papers={questionSetsPool}
+            leadership={leadership}
+            isDark={isDark}
+            onExam={handleOpenExamDetail}
+            onExams={navLinks.some(link => link.id === "exams") ? () => openLandingTab("exams") : undefined}
+            onPapers={navLinks.some(link => link.id === "question_banks") ? () => openLandingTab("question_banks") : undefined}
+            onLogin={onLoginClick}
+            onSignUp={onSignUpClick}
+          />
+        )}
 
-            {/* TARGET EXAMS GRID (PREVIEW) */}
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div>
-                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {content.examSectionTitle}
-                  </h2>
-                  <p className={`text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {content.examSectionDescription}
-                  </p>
-                </div>
-                <button
-                  onClick={() => { setActiveTab('exams'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className="landing-link font-bold text-sm inline-flex items-center gap-1"
-                >
-                  View all {targetExams.length} exams <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {targetExams.slice(0, 6).map(exam => {
-                  return (
-                    <div
-                      key={exam.id}
-                      onClick={() => handleOpenExamDetail(exam.id)}
-                      className={`group cursor-pointer rounded-2xl border overflow-hidden transition-all duration-300 hover:shadow-xl hover:-translate-y-1 flex flex-col ${
-                        isDark ? 'bg-slate-900/80 border-slate-800 hover:border-emerald-500/50' : 'bg-white border-slate-200 hover:border-emerald-500/50 shadow-sm'
-                      }`}
-                    >
-                      <div className="relative h-44 w-full overflow-hidden bg-slate-900">
-                        <ExamImage
-                          image={exam.image}
-                          fallback={<BookOpen aria-hidden className="absolute inset-0 m-auto size-12 text-slate-500" />}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        {/* High-contrast gradient overlay ensuring crystal clear text visibility in all themes */}
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
-                        <div className="absolute bottom-3 left-3 right-3">
-                          <h3 className="text-lg font-extrabold text-white  leading-snug drop-shadow-md">
-                            {exam.name}
-                          </h3>
-                        </div>
-                      </div>
-
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                        <p className={`text-xs line-clamp-2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                          {exam.description}
-                        </p>
-                        
-                        <div className="pt-2 border-t flex items-center justify-between text-xs font-bold text-emerald-500">
-                          <span>{content.examCardButton}</span>
-                          <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* QUESTION BANK QUICK PREVIEW */}
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                <div>
-                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {content.questionBankTitle}
-                  </h2>
-                  <p className={`text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {content.questionBankDescription}
-                  </p>
-                </div>
-                <button
-                  onClick={() => { setActiveTab('question_banks'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                  className="landing-link font-bold text-sm inline-flex items-center gap-1"
-                >
-                  {content.allQuestionSetsButton} <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {questionSetsPool.slice(0, 6).map((set, idx) => (
-                  <div
-                    key={`popular-set-${set.id || idx}`}
-                    onClick={onSignUpClick}
-                    className={`group cursor-pointer p-5 rounded-2xl border transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 flex flex-col justify-between ${
-                      isDark ? 'bg-slate-900 border-slate-800 hover:border-emerald-500/40 text-slate-100' : 'bg-white border-slate-200 hover:border-emerald-500/40 text-slate-900 shadow-sm'
-                    }`}
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                          {set.examType ? set.examType.toUpperCase() : "MOCK SET"}
-                        </span>
-                      </div>
-
-                      <h4 className="font-bold text-base leading-snug group-hover:text-emerald-500 transition-colors">
-                        {set.title}
-                      </h4>
-
-                      <p className={`text-xs line-clamp-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                        {set.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-4 mt-3 border-t flex items-center justify-between">
-                      <div className={`flex items-center gap-3 text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {(set.questionCount ?? set.questions.length) > 0 && (
-                          <span className="flex items-center gap-1">
-                            <BookOpen className="w-3.5 h-3.5" />
-                            {set.questionCount ?? set.questions.length} MCQs
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {set.durationMinutes || 60}m
-                        </span>
-                      </div>
-                      <span className="text-xs font-bold text-emerald-500 flex items-center gap-1">
-                        Unlock <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* ======================= STUDENT REVIEWS SECTION ======================= */}
-            {testimonialsList.length > 0 && (
-              <div className="space-y-6 pt-4">
-                <div className="text-center max-w-2xl mx-auto space-y-2">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 landing-amber border border-amber-500/20">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    <span>{content.reviewRating}</span>
-                  </div>
-                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {content.reviewSectionTitle}
-                  </h2>
-                  <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {content.reviewSectionDescription}
-                  </p>
-                </div>
-
-                {/* Horizontal sliding testimonial container */}
-                <div className="relative max-w-2xl mx-auto px-4 sm:px-12 py-2">
-                  <div className="overflow-hidden relative min-h-[220px] sm:min-h-[180px] flex items-center justify-center">
-                    <AnimatePresence mode="wait">
-                      {(() => {
-                        const item = testimonialsList[activeTestimonialIdx % testimonialsList.length];
-                        if (!item) return null;
-                        return (
-                          <motion.div
-                            key={item.id}
-                            initial={{ opacity: 0, x: 30 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -30 }}
-                            transition={{ duration: 0.3, ease: "easeInOut" }}
-                            className={`w-full p-6 sm:p-8 rounded-2xl border space-y-4 relative transition-all duration-200 hover:shadow-lg ${
-                              isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-1 text-amber-400">
-                                {[...Array(item.rating || 5)].map((_, rIdx) => (
-                                  <Star key={rIdx} className="w-4 h-4 fill-amber-400" />
-                                ))}
-                              </div>
-                            </div>
-
-                            <p className={`text-xs sm:text-sm leading-relaxed italic ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                              "{item.review}"
-                            </p>
-                            <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800/60">
-                              <div className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                {item.name}
-                              </div>
-                              <div className="text-xs text-emerald-500 font-medium">
-                                {item.roleOrExam}
-                              </div>
-                            </div>
-                          </motion.div>
-                        );
-                      })()}
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Left Arrow Button */}
-                  <button
-                    onClick={() => {
-                      setActiveTestimonialIdx((prev) => ((prev + testimonialsList.length - 1) % testimonialsList.length));
-                    }}
-                    className={`absolute left-0 top-1/2 -translate-y-1/2 -ml-2 sm:-ml-4 p-2 rounded-full border transition-all ${
-                      isDark
-                        ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300'
-                        : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
-                    }`}
-                    aria-label="Previous testimonial"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-
-                  {/* Right Arrow Button */}
-                  <button
-                    onClick={() => {
-                      setActiveTestimonialIdx((prev) => (prev + 1) % testimonialsList.length);
-                    }}
-                    className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-2 sm:-mr-4 p-2 rounded-full border transition-all ${
-                      isDark
-                        ? 'bg-slate-900/80 border-slate-800 hover:bg-slate-800 text-slate-300'
-                        : 'bg-white/80 border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
-                    }`}
-                    aria-label="Next testimonial"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* Dots Pagination */}
-                <div className="flex justify-center items-center gap-2 pt-2">
-                  {testimonialsList.map((_, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setActiveTestimonialIdx(idx)}
-                      className={`h-2 rounded-full transition-all ${
-                        idx === activeTestimonialIdx % testimonialsList.length
-                          ? 'w-6 bg-emerald-500'
-                          : `w-2 ${isDark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-300 hover:bg-slate-400'}`
-                      }`}
-                      aria-label={`Go to slide ${idx + 1}`}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {leadership.length > 0 && (
-            <div className="space-y-6 pt-4">
-              <div className="text-center max-w-2xl mx-auto space-y-2">
-                <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  {content.teamSectionTitle}
-                </h2>
-                <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  {content.teamSectionDescription}
-                </p>
-              </div>
-
-              <div className="max-w-6xl mx-auto">
-                <LeadershipCards editorialTeam={leadership} isDark={isDark} />
-              </div>
-            </div>
-
-            )}
-            {/* ======================= FREQUENTLY ASKED QUESTIONS (FAQS) SECTION ======================= */}
-            {faqsList.length > 0 && (
-              <div className="space-y-6 pt-4">
-                <div className="text-center max-w-2xl mx-auto space-y-2">
-                  <h2 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {content.faqSectionTitle}
-                  </h2>
-                  <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {content.faqSectionDescription}
-                  </p>
-                </div>
-
-                <div className="max-w-3xl mx-auto space-y-3">
-                  {faqsList.map((faq) => {
-                    const isOpen = openFaqId === faq.id;
-                    return (
-                      <div
-                        key={faq.id}
-                        className={`rounded-2xl border transition-all overflow-hidden ${
-                          isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-                        }`}
-                      >
-                        <button
-                          onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                          aria-expanded={isOpen}
-                          className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base focus:outline-none"
-                        >
-                          <span className={isDark ? 'text-white' : 'text-slate-900'}>{faq.question}</span>
-                          <ChevronDown className={`w-5 h-5 shrink-0 text-emerald-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {isOpen && (
-                          <div className={`px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm leading-relaxed border-t ${
-                            isDark ? 'text-slate-300 border-slate-800/60 bg-slate-950/40' : 'text-slate-600 border-slate-100 bg-slate-50/50'
-                          }`}>
-                            {faq.answer}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="rounded-3xl p-8 sm:p-12 relative overflow-hidden bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 border border-emerald-500/30 text-center space-y-6">
-              <div className="max-w-2xl mx-auto space-y-3">
-                <h3 className="text-2xl sm:text-4xl font-extrabold text-white">
-                  {content.signupTitle}
-                </h3>
-                <p className="text-sm sm:text-base text-slate-300">
-                  {content.signupDescription}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                <button
-                  onClick={onSignUpClick}
-                  className="px-8 py-3.5 rounded-xl font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 shadow-lg shadow-emerald-500/30 text-base"
-                >
-                  {content.signupButton}
-                </button>
-                <button
-                  onClick={onLoginClick}
-                  className="px-6 py-3.5 rounded-xl font-semibold border border-slate-700 bg-slate-900/60 hover:bg-slate-800 text-white text-base"
-                >
-                  {content.loginButton}
-                </button>
-              </div>
-            </div>
-
+        {activeTab === "custom" && customPage && (
+          <article className="landing-home landing-home-card mx-auto max-w-3xl space-y-5 rounded-3xl p-6 sm:p-10">
+            <h1 className="landing-home-heading">{customPage.title}</h1>
+            {Object.entries(pageObject(customPage.content))
+              .filter(([, value]) => typeof value === "string" || typeof value === "number")
+              .map(([key, value]) => <p key={key} className="landing-home-muted whitespace-pre-wrap text-sm leading-relaxed">{String(value)}</p>)}
+          </article>
+        )}
+        {activeTab === "unavailable" && (
+          <div className="mx-auto max-w-xl space-y-4 py-12 text-center">
+            <p>This page is unavailable.</p>
+            <button type="button" className="landing-link font-semibold" onClick={() => openLandingTab("home")}>Back to home</button>
           </div>
         )}
 
@@ -1128,18 +824,18 @@ export default function LandingPage({
         )}
 
         {/* ======================= TAB: EXAM DETAIL ======================= */}
-        {activeTab === 'exam_detail' && (
+        {activeTab === 'exam_detail' && selectedExamMeta && (
           <div className="space-y-8">
             
             {/* Back Button */}
             <button
-              onClick={() => setActiveTab('exams')}
+              onClick={() => setExamDetail(null)}
               className={`inline-flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-xl border transition-colors ${
                 isDark ? 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white' : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-sm'
               }`}
             >
               <ChevronRight className="w-4 h-4 rotate-180" />
-              <span>Back to all exams</span>
+              <span>Back to previous page</span>
             </button>
 
             {/* Exam Hero Banner */}

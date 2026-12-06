@@ -769,6 +769,8 @@ export default function App() {
         navigate("/login");
       }
     } else {
+      if (!userProfile.isLoggedIn && !["/payment-success", "/payment-failed"].includes(path)) return;
+
       const {
         validScreens,
         normalizedPath,
@@ -1461,6 +1463,7 @@ export default function App() {
     return (
       <LandingPage 
         pageContent={landingOverrides}
+        pages={pages}
         pageAvailable={Boolean(landingPage)}
         pageLoading={pagesLoading}
         onReload={loadPages}

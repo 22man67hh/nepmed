@@ -162,7 +162,7 @@ export const landingLists = {
   referralSteps: { label: "Referral steps", itemLabel: "Step", fields: ["title", "desc"] },
   referralRewards: { label: "Referral rewards", itemLabel: "Reward", fields: ["title", "days", "cost", "badge"] }
 } as const;
-export const landingEditorKeys = [...textKeys, ...Object.keys(landingLists), "demoCorrectOption", "testimonials", "faqs", "hero"];
+export const landingEditorKeys = [...textKeys, ...Object.keys(landingLists), "demoCorrectOption", "testimonials", "faqs", "hero", "navbarItems"];
 
 function text(value: unknown): string | undefined {
   if (value === null) return "";
@@ -225,4 +225,29 @@ export function readLandingContent(content: PageObject) {
     referralSteps: readList(content.referralSteps, "step", landingLists.referralSteps.fields),
     referralRewards: readList(content.referralRewards, "reward", landingLists.referralRewards.fields)
   };
+}
+
+const landingTabs = [
+  ["features", "navFeatures"],
+  ["exams", "navExams"],
+  ["question_banks", "navQuestionBanks"],
+  ["pricing", "navPricing"],
+  ["refer", "navReferral"],
+  ["about", "navAbout"]
+] as const;
+
+export type LandingNavTab = typeof landingTabs[number][0];
+
+export function isLandingNavTab(id: string): id is LandingNavTab {
+  return landingTabs.some(([tab]) => tab === id);
+}
+
+export function defaultLandingNavigation(content: ReturnType<typeof readLandingContent>) {
+  return landingTabs.map(([id, labelKey], index) => ({
+    id,
+    label: content[labelKey],
+    route: `/${id}`,
+    enabled: true,
+    order: index + 1
+  }));
 }
