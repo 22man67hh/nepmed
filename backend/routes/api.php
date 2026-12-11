@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ExamAttemptController;
 use App\Http\Controllers\PageController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,14 @@ Route::apiResource('pages',PageController::class);
 Route::apiResource('teams', App\Http\Controllers\TeamController::class);
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/question-sets/{questionSet}/timed-attempt', [ExamAttemptController::class, 'start']);
+    Route::get('/question-sets/timed-attempts/{attempt}', [ExamAttemptController::class, 'show'])->whereNumber('attempt');
+    Route::put('/question-sets/timed-attempts/{attempt}/answer', [ExamAttemptController::class, 'answer'])->whereNumber('attempt');
+    Route::post('/question-sets/timed-attempts/{attempt}/submit', [ExamAttemptController::class, 'submit'])->whereNumber('attempt');
+    Route::get('/exam-attempts/{attempt}', [ExamAttemptController::class, 'show'])->whereNumber('attempt');
+    Route::put('/exam-attempts/{attempt}/answer', [ExamAttemptController::class, 'answer'])->whereNumber('attempt');
+    Route::post('/exam-attempts/{attempt}/submit', [ExamAttemptController::class, 'submit'])->whereNumber('attempt');
+
     Route::post('/question-attempts', [App\Http\Controllers\QuestionAttemptControllelr::class, 'userQuestionAttempt']);
     Route::get('/my-history', [App\Http\Controllers\QuestionAttemptControllelr::class, 'myHistory']);
 

@@ -97,7 +97,7 @@ $filters=$request->only(['search','exam_id','isFree']);
             ...$this->importQuestionRules(),
         ]);
 
-        $imported = DB::transaction(function () use ($data, $questionSet) {
+        [$imported, $count] = DB::transaction(function () use ($data, $questionSet) {
             $set = QuestionSet::query()->lockForUpdate()->findOrFail($questionSet->id);
             $order = $set->questions()->max('question_set_questions.sort_order') ?? 0;
             $questions = $this->createImportedQuestions($data['questions']);
@@ -111,13 +111,17 @@ $filters=$request->only(['search','exam_id','isFree']);
             }
             $set->questions()->attach($links);
 
-            return (new Collection($questions))->load('options', 'subject', 'topic');
+            return [
+                (new Collection($questions))->load('options', 'subject', 'topic'),
+                $set->questions()->count(),
+            ];
         });
 
         return response()->json([
             'status' => true,
             'message' => "Successfully imported {$imported->count()} questions to the question set.",
             'questions' => $imported,
+            'questions_count' => $count,
         ]);
     }
 

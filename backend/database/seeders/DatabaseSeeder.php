@@ -17,14 +17,17 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-      User::updateOrCreate([
-            'email' => 'prepzaanepal@practice.com',
-      ], [
-            'name' => 'Manish Acharya',
-            'password' => bcrypt('password'),
-            'email_verified_at' => now(),
-            'role' => 'admin',
-            'status' => 'active'
-      ]);
+    //   User::updateOrCreate([
+    //         'email' => 'prepzaanepal@practice.com',
+    //   ], [
+    //         'name' => 'Manish Acharya',
+    //         'password' => bcrypt('password'),
+    //         'email_verified_at' => now(),
+    //         'role' => 'admin',
+    //         'status' => 'active'
+    //   ]);
+
+
+      $this->call(ExamSubjectSeeder::class);
     }
 }

@@ -27,4 +27,16 @@ class Subject extends Model
     {
         return $this->belongsTo(Exam::class);
     }
+
+    public function questions()
+    {
+        return $this->hasMany(Question::class, 'subject_id', 'uuid');
+    }
+
+    public function exams()
+    {
+        return $this->belongsToMany(Exam::class, 'exam_subjects', 'subject_id', 'exam_id')
+            ->withPivot('weight')
+            ->withTimestamps();
+    }
 }

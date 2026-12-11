@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Subject;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class SubjectController extends Controller
 {
@@ -10,97 +14,118 @@ class SubjectController extends Controller
     {
         return response()->json([
             'status' => true,
-            'subjects' => \App\Models\Subject::with(['exam','questions'])->get()
+            'subjects' => Subject::with(['exam', 'exams', 'questions'])->get(),
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        //
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request)
     {
-    $data=    $request->validate([
-            'name' => 'required|string|max:255',
-            'code' => 'required|string|max:10|unique:subjects,code',
-            'description' => 'nullable|string',
-            'status' => 'required|in:active,inactive',
-            'exam_id' => 'nullable|exists:exams,id',
-            'weight' => 'nullable|numeric|min:0|max:1000',
-        ]);
-$data['slug'] = \Str::slug($data['name']);
-$subject = \App\Models\Subject::create($data);
+        $data = $this->validateSubject($request);
+        $assignments = $data['exam_assignments'] ?? null;
+        unset($data['exam_assignments']);
+        $data['slug'] = Str::slug($data['name']);
+
+        $subject = DB::transaction(function () use ($data, $assignments) {
+            $subject = Subject::create($data);
+            if ($assignments !== null) {
+                $this->syncExams($subject, $assignments);
+            }
+
+            return $subject;
+        });
 
         return response()->json([
             'message' => 'Subject created successfully',
-            'subject' => $subject,
-            'status'=>true
+            'subject' => $subject->load('exams'),
+            'status' => true,
         ], 201);
-
     }
 
     public function show(string $id)
     {
-        $subject = \App\Models\Subject::findOrFail($id);
+        $subject = Subject::with('exams')->findOrFail($id);
+
         return response()->json([
             'status' => true,
-            'subject' => $subject
+            'subject' => $subject,
         ]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
+    public function update(Request $request, string $id)
     {
-        //
+        $subject = Subject::findOrFail($id);
+        $data = $this->validateSubject($request, $subject);
+        $assignments = $data['exam_assignments'] ?? null;
+        unset($data['exam_assignments']);
+
+        $subject = DB::transaction(function () use ($id, $data, $assignments) {
+            $subject = Subject::lockForUpdate()->findOrFail($id);
+            $subject->update($data);
+            if ($assignments !== null) {
+                $this->syncExams($subject, $assignments);
+            }
+
+            return $subject;
+        });
+
+        return response()->json([
+            'message' => 'Subject updated successfully',
+            'subject' => $subject->load('exams'),
+            'status' => true,
+        ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request,  $id)
+    public function destroy(string $id)
     {
-        $subject = \App\Models\Subject::findOrFail($id);
+        Subject::findOrFail($id)->delete();
 
+        return response()->json([
+            'status' => true,
+            'message' => 'Subject deleted successfully',
+        ]);
+    }
 
-      $data=    $request->validate([
+    private function validateSubject(Request $request, ?Subject $subject = null): array
+    {
+        if ($request->has('exam_assignments')) {
+            $user = $request->user('sanctum');
+            abort_unless($user, 401, 'Sign in as an admin to manage exam assignments.');
+            abort_unless($user->role === 'admin', 403, 'Only admins can manage exam assignments.');
+        }
+
+        $uniqueCode = Rule::unique('subjects', 'code');
+        if ($subject) {
+            $uniqueCode->ignore($subject);
+        }
+
+        return $request->validate([
             'name' => 'required|string|max:255',
-            'code' => 'required|string|max:10|unique:subjects,code',
+            'code' => ['required', 'string', 'max:10', $uniqueCode],
             'description' => 'nullable|string',
             'status' => 'required|in:active,inactive',
             'exam_id' => 'nullable|exists:exams,id',
             'weight' => 'nullable|numeric|min:0|max:1000',
+            'exam_assignments' => 'sometimes|array|list',
+            'exam_assignments.*' => 'required|array:exam_id,weight',
+            'exam_assignments.*.exam_id' => 'required|integer|distinct|exists:exams,id',
+            'exam_assignments.*.weight' => 'nullable|numeric|decimal:0,2|min:0|max:999.99',
         ]);
-        $subject->update($data);
-
-        return response()->json([
-            'message' => 'Subject updated successfully',
-            'subject' => $subject,
-                        'status'=>true
-
-        ], 200);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    private function syncExams(Subject $subject, array $assignments): void
     {
-        $subject = \App\Models\Subject::findOrFail($id);
-        $subject->delete();
+        $weights = [];
+        foreach ($assignments as $assignment) {
+            $weights[$assignment['exam_id']] = ['weight' => $assignment['weight'] ?? null];
+        }
 
-        return response()->json([
-                        'status'=>true,
+        $subject->exams()->sync($weights);
 
-            'message' => 'Subject deleted successfully',
-        ], 200);
+        // Keep the primary assignment available to callers that read the legacy columns.
+        $primaryExamId = isset($weights[$subject->exam_id]) ? $subject->exam_id : array_key_first($weights);
+        $subject->update([
+            'exam_id' => $primaryExamId,
+            'weight' => $weights[$primaryExamId]['weight'] ?? null,
+        ]);
     }
 }
