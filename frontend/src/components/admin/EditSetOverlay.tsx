@@ -443,10 +443,11 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
       addImportedToPool(imported);
       setActiveEditSet({ ...activeEditSet, questions: [...activeEditSet.questions, ...imported] });
 
-      // Keep loaded sets current. Sets with no cached questions fetch the full list when reopened.
-      onSaveSets(current => current.map(set => set.id === activeEditSet.id && set.questions.length > 0
-        ? { ...set, questions: [...set.questions, ...imported] }
-        : set));
+      onSaveSets(current => current.map(set => set.id === activeEditSet.id ? {
+        ...set,
+        questionCount: data.questions_count ?? (set.questionCount ?? set.questions.length) + imported.length,
+        questions: set.questions.length > 0 ? [...set.questions, ...imported] : set.questions
+      } : set));
       triggerNotification(`Imported ${imported.length} questions to the set.`);
     } catch (error) {
       setMessage("");
@@ -641,6 +642,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
         ...activeEditSet,
         id: String(data.set.id),
         exam_id: data.set.exam_id,
+        questionCount: data.set.questions.length,
         questions: isNewSet ? data.set.questions.map(fromDatabaseQuestion) : activeEditSet.questions
       };
       if (csvQuestions.length > 0) {

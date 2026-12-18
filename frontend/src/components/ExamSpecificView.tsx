@@ -368,7 +368,7 @@ export default function ExamSpecificView({
 
                     {/* Stats */}
                     <div className="flex items-center gap-x-4 mt-2 text-xs text-portal-muted">
-                      <span>{set.questions.length} Questions</span>
+                      <span>{set.questionCount ?? set.questions.length} Questions</span>
                       <span>•</span>
                       <span>{set.durationMinutes} Minutes</span>
                       {set.yearOrDate && (

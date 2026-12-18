@@ -83,6 +83,8 @@ class LocalErrorBoundary extends React.Component<{ children: React.ReactNode }, 
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const attemptParam = new URLSearchParams(location.search).get("timedAttempt");
+  const timedAttemptId = attemptParam && /^[1-9]\d*$/.test(attemptParam) ? attemptParam : undefined;
   const [baseCmsContent, setBaseCmsContent] = useState<CMSContent>(INITIAL_CMS_CONTENT);
   const [pages, setPages] = useState<PageRecord[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true);
@@ -648,9 +650,13 @@ export default function App() {
   const [areSetsLoading, setAreSetsLoading] = useState(true);
 
   const [progressList, setProgressList] = useState<UserProgress[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const refreshHistory = useCallback(() => setHistoryRevision(revision => revision + 1), []);
 
   useEffect(() => {
-    const fetchUserProfileAndHistory = async () => {
+    const fetchUserProfile = async () => {
       if (userProfile.isLoggedIn) {
         try {
           const token = localStorage.getItem("nepmed_auth_token");
@@ -676,26 +682,49 @@ export default function App() {
             }
           }
 
-          // Fetch History
-          const res = await fetch("/api/my-history", {
-            headers: {
-              "Accept": "application/json",
-              "Authorization": `Bearer ${token}`
-            }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.data) {
-              setProgressList(data.data);
-            }
-          }
         } catch (err) {
-          console.error("Failed to fetch history:", err);
+          console.error("Failed to fetch profile:", err);
         }
       }
     };
-    fetchUserProfileAndHistory();
+    fetchUserProfile();
   }, [userProfile.isLoggedIn]);
+
+  const viewingHistory = activeScreen === "history" && !timedAttemptId;
+  useEffect(() => {
+    if (!userProfile.isLoggedIn) return;
+
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    setHistoryError("");
+
+    const fetchHistory = async () => {
+      try {
+        const token = localStorage.getItem("nepmed_auth_token");
+        if (!token) throw new Error("Sign in again to load your report.");
+
+        const response = await fetch("/api/my-history", {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: { Accept: "application/json", Authorization: `Bearer ${token}` }
+        });
+        if (!response.ok) throw new Error("Your report could not be loaded.");
+
+        const { data } = await response.json();
+        if (!Array.isArray(data)) throw new Error("Your report could not be loaded.");
+        if (!controller.signal.aborted) setProgressList(data);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setHistoryError(error instanceof Error ? error.message : "Your report could not be loaded.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      }
+    };
+
+    void fetchHistory();
+    return () => controller.abort();
+  }, [userProfile.isLoggedIn, userProfile.id, viewingHistory, historyRevision]);
 
   const [bookmarks, setBookmarks] = useState<BookmarkedQuestion[]>(() => {
     const saved = localStorage.getItem("nepmed_bookmarks");
@@ -916,10 +945,6 @@ export default function App() {
   }, [cmsContent]);
 
   useEffect(() => {
-    // We no longer sync progressList to localStorage since it's fetched from backend.
-  }, [progressList]);
-
-  useEffect(() => {
     localStorage.setItem("nepmed_bookmarks", JSON.stringify(bookmarks));
   }, [bookmarks]);
 
@@ -951,6 +976,7 @@ export default function App() {
 
   // 3. Action Handlers
   const handleLoginSuccess = (profile: UserProfile, preferredExam?: string) => {
+    setProgressList([]);
     setShowLogin(false);
     setUserProfile(profile);
     if (preferredExam) {
@@ -976,6 +1002,7 @@ export default function App() {
     }
 
     setUserProfile({
+      id: "",
       email: "",
       name: "",
       avatarUrl: "",
@@ -985,6 +1012,7 @@ export default function App() {
     });
     navigate("/login");
     setActiveSetId(null);
+    setProgressList([]);
   };
 
   const handleToggleBookmark = (question: Question, setName: string, examType: string, setId: string) => {
@@ -1009,36 +1037,6 @@ export default function App() {
 
   const handleRemoveBookmark = (qId: string) => {
     setBookmarks(bookmarks.filter(b => b.questionId !== qId));
-  };
-
-  const handleSessionComplete = (
-    setId: string,
-    mode: "timed" | "tutor",
-    timeSpentSeconds: number,
-    correctCount: number,
-    incorrectCount: number,
-    leftCount: number,
-    selectedAnswers: { [qId: string]: number }
-  ) => {
-    const activeSet = allSets.find(s => s.id === setId);
-    const correctMarks = activeSet?.correctMarks ?? 1;
-    const incorrectMarks = activeSet?.incorrectMarks ?? 0.25;
-    const calculatedScore = Number(((correctCount * correctMarks) - (incorrectCount * incorrectMarks)).toFixed(2));
-
-    const newProgress: UserProgress = {
-      setId,
-      completedAt: new Date().toISOString(),
-      timeSpentSeconds,
-      score: calculatedScore,
-      totalQuestions: correctCount + incorrectCount + leftCount,
-      correctAnswersCount: correctCount,
-      incorrectAnswersCount: incorrectCount,
-      leftAnswersCount: leftCount,
-      answers: selectedAnswers,
-      mode
-    };
-
-    setProgressList([newProgress, ...progressList]);
   };
 
   const handleUnlockSet = (setId: string) => {
@@ -1112,10 +1110,13 @@ export default function App() {
       );
     }
 
-    if (activeScreen === "history") {
+    if (activeScreen === "history" && !timedAttemptId) {
       return (
-        <TestHistoryView 
+        <TestHistoryView
           progressList={progressList}
+          isLoading={historyLoading}
+          loadError={historyError}
+          onRetry={refreshHistory}
           allSets={allSets}
           onSelectSet={(setId) => {
             const matchSet = allSets.find(s => s.id === setId);
@@ -1124,6 +1125,12 @@ export default function App() {
             }
             setActiveSetId(setId);
             navigate("/dashboard");
+          }}
+          onReviewTimedExam={(id) => {
+            setActiveSetId(null);
+            const search = new URLSearchParams(location.search);
+            search.set("timedAttempt", id);
+            navigate({ pathname: location.pathname, search: `?${search}` });
           }}
           onNavigateToDashboard={() => navigate("/dashboard")}
         />
@@ -1181,9 +1188,7 @@ export default function App() {
 
     if (activeScreen === "forum") {
       return (
-        <ForumView 
-          userProfile={userProfile}
-        />
+        <ForumView />
       );
     }
 
@@ -1273,13 +1278,13 @@ export default function App() {
 
     if (customWorkoutSet) {
       return (
-        <PracticeSession 
+        <PracticeSession
+          key={customWorkoutSet.id}
           set={customWorkoutSet}
+          isSubjectPractice
           bookmarks={bookmarks}
           onToggleBookmark={handleToggleBookmark}
-          onSessionComplete={(setId, mode, timeSpentSeconds, correctCount, incorrectCount, leftCount, selectedAnswers) => {
-            handleSessionComplete(setId, mode, timeSpentSeconds, correctCount, incorrectCount, leftCount, selectedAnswers);
-          }}
+          onHistoryChanged={refreshHistory}
           onExit={() => {
             setCustomWorkoutSet(null);
             setCustomWorkoutMode(null);
@@ -1312,24 +1317,37 @@ export default function App() {
       );
     }
 
-    if (activeScreen === "set_practice") {
-      if (activeSetId) {
-        const activeSet = allSets.find(s => s.id === activeSetId);
-        if (activeSet) {
-          return (
-            <PracticeSession 
-              set={activeSet}
-              bookmarks={bookmarks}
-              onToggleBookmark={handleToggleBookmark}
-              onSessionComplete={handleSessionComplete}
-              onExit={() => setActiveSetId(null)}
-              onAskGeminiTutor={setActiveTutorQuestion}
-              userEmail={userProfile.email}
-            />
-          );
-        }
-      }
+    const activeSet = allSets.find(set => set.id === activeSetId);
+    if ((activeScreen === "set_practice" || activeScreen === "dashboard" || activeScreen === "history")
+      && (activeSet || timedAttemptId)) {
+      return (
+        <PracticeSession
+          key={activeSet ? `set-${activeSet.id}` : `timed-${timedAttemptId}`}
+          set={activeSet}
+          timedAttemptId={timedAttemptId}
+          onTimedAttemptOpened={(id) => {
+            const search = new URLSearchParams(location.search);
+            search.set("timedAttempt", id);
+            navigate({ pathname: location.pathname, search: `?${search}` }, { replace: true });
+          }}
+          bookmarks={bookmarks}
+          onToggleBookmark={handleToggleBookmark}
+          onHistoryChanged={refreshHistory}
+          onExit={() => {
+            setActiveSetId(null);
+            if (timedAttemptId) {
+              const search = new URLSearchParams(location.search);
+              search.delete("timedAttempt");
+              navigate({ pathname: location.pathname, search: search.size ? `?${search}` : "" }, { replace: true });
+            }
+          }}
+          onAskGeminiTutor={setActiveTutorQuestion}
+          userEmail={userProfile.email}
+        />
+      );
+    }
 
+    if (activeScreen === "set_practice") {
       return (
         <ExamSpecificView 
           targetExam={targetExam}
@@ -1343,24 +1361,6 @@ export default function App() {
           dbExams={dbExams}
         />
       );
-    }
-
-    // Active screen is "dashboard"
-    if (activeSetId) {
-      const activeSet = allSets.find(s => s.id === activeSetId);
-      if (activeSet) {
-        return (
-          <PracticeSession 
-            set={activeSet}
-            bookmarks={bookmarks}
-            onToggleBookmark={handleToggleBookmark}
-            onSessionComplete={handleSessionComplete}
-            onExit={() => setActiveSetId(null)}
-            onAskGeminiTutor={setActiveTutorQuestion}
-            userEmail={userProfile.email}
-          />
-        );
-      }
     }
 
     if (examPageState === "browse") {
@@ -1623,7 +1623,7 @@ export default function App() {
                               {set.title}
                             </p>
                             <span className="text-xs text-portal-muted font-semibold mt-0.5 inline-block uppercase tracking-wider">
-                              {set.examType.toUpperCase()} • {set.questions.length} Questions
+                              {set.examType.toUpperCase()} • {set.questionCount ?? set.questions.length} Questions
                             </span>
                           </div>
                           <ChevronRight className="w-4 h-4 text-portal-muted group-hover:text-portal-brand group-hover:translate-x-0.5 transition-all" />

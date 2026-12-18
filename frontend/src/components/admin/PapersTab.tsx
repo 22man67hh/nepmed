@@ -159,7 +159,7 @@ export const PapersTab: React.FC<PapersTabProps> = ({
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-mono">
                                   <span className="uppercase text-violet-400 font-bold">{set.examType}</span>
                                   <span>•</span>
-                                  <span className="text-slate-400">{set.questions.length} Questions</span>
+                                  <span className="text-slate-400">{set.questionCount ?? set.questions.length} Questions</span>
                                   {set.province && (
                                     <>
                                       <span>•</span>
@@ -220,7 +220,7 @@ export const PapersTab: React.FC<PapersTabProps> = ({
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-mono">
                                   <span className="uppercase text-violet-400 font-bold">{set.examType}</span>
                                   <span>•</span>
-                                  <span className="text-slate-400">{set.questions.length} Questions</span>
+                                  <span className="text-slate-400">{set.questionCount ?? set.questions.length} Questions</span>
                                   {set.province && (
                                     <>
                                       <span>•</span>

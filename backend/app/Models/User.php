@@ -82,4 +82,17 @@ public function hasAccessToQuestionSet($questionSetId)
         $query->where('question_set_id', $questionSetId);
     })->exists();
 }
+
+public function forumThreads()
+{
+    return $this->hasMany(ForumThread::class);
+}
+
+
+public function forumReplies()
+{
+    return $this->hasMany(ForumReply::class);
+
+}
+
 }

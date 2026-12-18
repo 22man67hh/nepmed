@@ -57,6 +57,8 @@ import { TeamsTab } from "./admin/TeamsTab";
 // Modular Subcomponents Imports
 import { DashboardTab } from "./admin/DashboardTab";
 import { ExamsTab } from "./admin/ExamsTab";
+import { ForumCategoriesTab } from "./admin/ForumCategoriesTab";
+import { MessageSquare } from "lucide-react";
 import { SubjectsTab } from "./admin/SubjectsTab";
 import { TopicsTab } from "./admin/TopicsTab";
 import { FlaggedIssuesTab } from "./admin/FlaggedIssuesTab";
@@ -383,6 +385,7 @@ export default function CustomAdminPanel({
   const getActiveTabFromPath = (): any => {
     const path = location.pathname;
     if (path.startsWith("/admin/mcq-editor") || path === "/admin/papers") return "papers";
+    if (path === "/admin/forum-categories") return "forum-categories";
     if (path === "/admin/subjects") return "subjects";
     if (path === "/admin/topics") return "topics";
     if (path === "/admin/exams") return "exams";
@@ -1731,6 +1734,18 @@ export default function CustomAdminPanel({
 
             <button
               type="button"
+              onClick={() => { setAdminTab("forum-categories"); setIsMobileMenuOpen(false); }}
+              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "forum-categories"
+                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
+                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
+                }`}
+            >
+              <MessageSquare className="w-4 h-4 text-violet-400 shrink-0" />
+              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Forum Categories</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => { setAdminTab("topics"); setIsMobileMenuOpen(false); }}
               className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "topics"
                 ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
@@ -1882,6 +1897,7 @@ export default function CustomAdminPanel({
               {adminTab === "review" && "🚀 Review Proposed Queue"}
               {adminTab === "reports" && "🚩 Flagged Issues"}
               {adminTab === "exams" && "🎓 Target Board Exams"}
+              {adminTab === "forum-categories" && "Forum Categories"}
               {adminTab === "subjects" && "📚 Subjects Directory"}
               {adminTab === "topics" && "🏷️ Topics Directory"}
               {adminTab === "cms" && "⚙️ Pages & Dynamic Config"}
@@ -1934,6 +1950,8 @@ export default function CustomAdminPanel({
               setMessage={setMessage}
             />
           )}
+
+          {adminTab === "forum-categories" && <ForumCategoriesTab />}
 
           {adminTab === "subjects" && (
             <SubjectsTab

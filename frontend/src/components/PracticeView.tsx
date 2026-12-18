@@ -46,6 +46,7 @@ interface PracticeSubject {
   exam_id?: string | number | null;
   exam_slug?: string | null;
   exam?: Exam | null;
+  exams?: (Exam & { pivot: { weight: number | string | null } })[];
   icon?: string | null;
   weight?: number | string | null;
   category?: string | null;
@@ -60,9 +61,24 @@ interface PracticeTopic {
 
 const nameKey = (name: string) => name.trim().toLowerCase();
 const subjectAlias = (name: string) => nameKey(normalizeSubjectName(name.trim()));
-const examAssignments = (subject: PracticeSubject) =>
-  [subject.exam_id, subject.exam_slug, subject.exam?.id, subject.exam?.slug, subject.exam?.code]
-    .filter(key => key != null && key !== "");
+const examValue = (exam: Exam) => String(exam.slug || exam.code || exam.id);
+const examIdentifiers = (exam: Exam) => [exam.id, exam.slug, exam.code];
+
+function matchesExam(identifiers: (string | number | null | undefined)[], keys: Set<string>) {
+  return identifiers.some(key => key != null && keys.has(nameKey(String(key))));
+}
+
+function examAssignments(subject: PracticeSubject) {
+  return (subject.exams?.length
+    ? subject.exams.flatMap(examIdentifiers)
+    : [subject.exam_id, subject.exam_slug, subject.exam?.id, subject.exam?.slug, subject.exam?.code]
+  ).filter(key => key != null && key !== "");
+}
+
+function syllabusWeight(subject: PracticeSubject, keys: Set<string>) {
+  const assignment = subject.exams?.find(exam => matchesExam(examIdentifiers(exam), keys));
+  return assignment ? Number(assignment.pivot.weight ?? 0) : subject.weight == null ? undefined : Number(subject.weight);
+}
 
 interface PracticeViewProps {
   allSets: QuestionSet[];
@@ -91,15 +107,22 @@ export default function PracticeView({
   dbSubjects,
   dbTopics
 }: PracticeViewProps) {
+  const [syllabusExam, setSyllabusExam] = useState<string>();
+  const practiceExam = syllabusExam ?? targetExam;
   const selectedExam = dbExams.find(exam =>
-    [exam.id, exam.slug, exam.code].some(key => key != null && nameKey(String(key)) === nameKey(targetExam))
+    examIdentifiers(exam).some(key => key != null && nameKey(String(key)) === nameKey(practiceExam))
   );
-  const examKey = nameKey(selectedExam?.slug || selectedExam?.code || targetExam);
+  const selectedSyllabus = selectedExam ? examValue(selectedExam) : practiceExam;
+  const examKey = nameKey(selectedSyllabus);
   const examKeys = useMemo(() => new Set(
-    [targetExam, selectedExam?.id, selectedExam?.slug, selectedExam?.code]
+    [practiceExam, selectedExam?.id, selectedExam?.slug, selectedExam?.code]
       .filter(key => key != null && key !== "")
       .map(key => nameKey(String(key)))
-  ), [targetExam, selectedExam]);
+  ), [practiceExam, selectedExam]);
+  const syllabusOptions = dbExams.length
+    ? dbExams.filter(exam => exam.status !== "inactive" || exam.id === selectedExam?.id)
+        .map(exam => ({ value: examValue(exam), label: exam.name }))
+    : (cmsContent.targetExams ?? []).map(exam => ({ value: exam.id, label: exam.name }));
   const configuredExam = cmsContent.targetExams?.find(exam => examKeys.has(nameKey(String(exam.id))));
   const currentExamStyle: "mec-ug" | "mec-pg" = configuredExam?.style
     || (examKey.includes("ug") || examKey.includes("undergrad") ? "mec-ug" : "mec-pg");
@@ -117,13 +140,15 @@ export default function PracticeView({
     return dbSubjects.filter(subject => {
       const assignments = examAssignments(subject);
       if (assignments.length > 0) {
-        return assignments.some(key => examKeys.has(nameKey(String(key))));
+        return matchesExam(assignments, examKeys);
       }
       return syllabusNames.has(nameKey(subject.name));
     });
   }, [currentExamStyle, cmsContent.mecUgClassification, cmsContent.mecPgClassification, examKey, examKeys, dbSubjects]);
 
   const sharedSubjects = useMemo(() => {
+    if (examSubjects.length > 0) return [];
+
     const populatedIds = new Set<string>();
     const populatedNames = new Set<string>();
     for (const question of independentQuestions) {
@@ -134,7 +159,6 @@ export default function PracticeView({
       const id = subject.uuid ?? subject.id;
       return (id != null && populatedIds.has(String(id))) || populatedNames.has(nameKey(subject.name));
     };
-    if (examSubjects.some(hasQuestions)) return [];
     return dbSubjects.filter(subject => examAssignments(subject).length === 0 && hasQuestions(subject));
   }, [dbSubjects, examSubjects, independentQuestions]);
   const isSharedPractice = sharedSubjects.length > 0;
@@ -147,7 +171,7 @@ export default function PracticeView({
       return {
         subject: sub.name,
         icon: sub.icon || "book-open",
-        weight: Number(sub.weight) || 0,
+        weight: syllabusWeight(sub, examKeys) ?? 0,
         topics: matchedTopics.map(t => ({
           name: t.name,
           icon: t.icon || "tag",
@@ -155,7 +179,7 @@ export default function PracticeView({
         }))
       };
     });
-  }, [matchingSubjects, dbTopics]);
+  }, [matchingSubjects, dbTopics, examKeys]);
 
   const SUBJECTS_CLASSIFICATION_DYNAMIC = useMemo(() => {
     // Auto-discover unique categories from the DB subjects instead of hardcoding preclinical/clinical/short
@@ -182,33 +206,30 @@ export default function PracticeView({
     return weights;
   }, [MEC_UG_CLASSIFICATION_DYNAMIC]);
 
-  // Dynamically calculate PG subject weights
   const MEC_PG_SUBJECT_WEIGHTS_DYNAMIC = useMemo(() => {
-    if (cmsContent.mecPgClassification && cmsContent.mecPgClassification.length > 0) {
-      const weights: Record<string, number> = {};
-      let filtered = cmsContent.mecPgClassification.filter(item => item.targetExam === targetExam);
-      if (filtered.length === 0) {
-        filtered = cmsContent.mecPgClassification.filter(item => !item.targetExam || item.targetExam === "all" || item.targetExam === "mec-pg");
-      }
-      filtered.forEach(item => {
-        const isEnabled = item.enabled !== false;
-        if (isEnabled) {
-          weights[item.subject] = item.weight;
-        }
-      });
-      return weights;
+    const configuredWeights: Record<string, number> = { ...MEC_PG_SUBJECT_WEIGHTS };
+    const classification = cmsContent.mecPgClassification ?? [];
+    const examItems = classification.filter(item => item.targetExam && examKeys.has(nameKey(item.targetExam)));
+    const items = examItems.length > 0 ? examItems : classification.filter(item =>
+      !item.targetExam || item.targetExam === "all" || item.targetExam === "mec-pg"
+    );
+
+    for (const item of items) {
+      if (item.enabled !== false) configuredWeights[item.subject] = item.weight;
     }
-    return MEC_PG_SUBJECT_WEIGHTS;
-  }, [cmsContent, targetExam]);
+
+    return Object.fromEntries(matchingSubjects.map(subject => [
+      subject.name,
+      syllabusWeight(subject, examKeys) ?? configuredWeights[subject.name] ?? 0
+    ]));
+  }, [cmsContent.mecPgClassification, matchingSubjects, examKeys]);
 
   // Toggle between Practice Engine, Student Creator Hub, and Question Search
   const [activeTab, setActiveTab] = useState<"practice" | "creator" | "search">("practice");
   
-  const [examStyle, setExamStyle] = useState<"mec-ug" | "mec-pg">(currentExamStyle);
-
-  // Sync exam style and default selections when targetExam changes
+  // Reset the practice selection when the syllabus changes.
   React.useEffect(() => {
-    setExamStyle(currentExamStyle);
+    setCustomCount(10);
     
     // Set dynamic default subjects based on loaded DB data instead of hardcoded fallbacks
     let defaultUg = "Physics";
@@ -237,7 +258,7 @@ export default function PracticeView({
       }
     }
     setSelectedTopic(null);
-  }, [targetExam, currentExamStyle, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
+  }, [selectedSyllabus, currentExamStyle, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
 
   // standard medical tabs (for non-ug style)
   const [preclinicalTab, setPreclinicalTab] = useState<string>("general");
@@ -277,7 +298,7 @@ export default function PracticeView({
   // Custom Set builder state variables
   const [customSetName, setCustomSetName] = useState("My Custom Exam Set");
   const [customSetDuration, setCustomSetDuration] = useState("60");
-  const [customSetExamType, setCustomSetExamType] = useState(targetExam);
+  const [customSetExamType, setCustomSetExamType] = useState(selectedSyllabus);
   const [customSetQuestions, setCustomSetQuestions] = useState<Question[]>([]);
   const [customSetPasteText, setCustomSetPasteText] = useState("");
   const [customSetShowPaste, setCustomSetShowPaste] = useState(false);
@@ -308,11 +329,12 @@ export default function PracticeView({
     setDraftSubject(defaultSub);
     setBulkSubject(defaultSub);
     setCustomSetManualSubject(defaultSub);
-  }, [currentExamStyle, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
+    setCustomSetExamType(selectedSyllabus);
+  }, [selectedSyllabus, currentExamStyle, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
 
   // Dynamically calculate subjects for Creator Hub based on active target exam format
   const creatorSubjects = useMemo(() => {
-    if (targetExam === "mec-ug") {
+    if (currentExamStyle === "mec-ug") {
       return MEC_UG_CLASSIFICATION_DYNAMIC.map(cat => cat.subject);
     } else {
       const allSubjects: string[] = [];
@@ -321,7 +343,7 @@ export default function PracticeView({
       });
       return allSubjects;
     }
-  }, [targetExam, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
+  }, [currentExamStyle, MEC_UG_CLASSIFICATION_DYNAMIC, SUBJECTS_CLASSIFICATION_DYNAMIC]);
 
   // Dynamically calculate topics based on draftSubject
   const dynamicTopics = useMemo(() => {
@@ -447,7 +469,7 @@ export default function PracticeView({
             correctOptionIndex,
             explanation,
             subject: bulkSubject,
-            topic: targetExam === "mec-ug" ? bulkTopic : "General Core",
+            topic: currentExamStyle === "mec-ug" ? bulkTopic : "General Core",
             referenceYear: new Date().getFullYear().toString()
           };
         });
@@ -676,7 +698,7 @@ export default function PracticeView({
     const finalQuestions = bulkParsedQuestions.map(q => ({
       ...q,
       subject: bulkSubject,
-      topic: targetExam === "mec-ug" ? bulkTopic : "General Core"
+      topic: currentExamStyle === "mec-ug" ? bulkTopic : "General Core"
     }));
 
     setUserDraftQuestions(prev => [...finalQuestions, ...prev]);
@@ -691,13 +713,13 @@ export default function PracticeView({
     const finalQuestions = bulkParsedQuestions.map(q => ({
       ...q,
       subject: bulkSubject,
-      topic: targetExam === "mec-ug" ? bulkTopic : "General Core"
+      topic: currentExamStyle === "mec-ug" ? bulkTopic : "General Core"
     }));
 
     const workoutSet: QuestionSet = {
       id: `bulk-practice-${Date.now()}`,
-      title: `Bulk: ${bulkSubject}${targetExam === "mec-ug" ? ` - ${bulkTopic}` : ""}`,
-      examType: targetExam === "mec-ug" ? "mec-ug" : "mec-pg",
+      title: `Bulk: ${bulkSubject}${currentExamStyle === "mec-ug" ? ` - ${bulkTopic}` : ""}`,
+      examType: selectedSyllabus,
       type: "mock-test",
       durationMinutes: Math.max(1, Math.round(finalQuestions.length * 1.5)),
       questions: finalQuestions,
@@ -751,8 +773,7 @@ export default function PracticeView({
     const topicMap = new Map<string, Map<string, Question[]>>();
     const examQuestions = [
       ...independentQuestions,
-      ...allSets.filter(set => [set.exam_id, set.examType]
-        .some(key => key != null && examKeys.has(nameKey(String(key))))).flatMap(set => set.questions)
+      ...allSets.filter(set => matchesExam([set.exam_id, set.examType], examKeys)).flatMap(set => set.questions)
     ];
     const indexed = new Set<string>();
     for (const question of examQuestions) {
@@ -798,9 +819,9 @@ export default function PracticeView({
   // Launch a single question search-practice session
   const startSingleQuestionPractice = (q: Question) => {
     const singleSet: QuestionSet = {
-      id: `search-practice-${q.id}`,
+      id: `search-practice-${Date.now()}`,
       title: `Quick Review: ${q.id}`,
-      examType: targetExam === "mec-pg" ? "mec-pg" : "mec-ug",
+      examType: selectedSyllabus,
       type: "mock-test",
       durationMinutes: 2,
       questions: [q],
@@ -845,7 +866,7 @@ export default function PracticeView({
     const workoutSet: QuestionSet = {
       id: `practice-workout-${Date.now()}`,
       title,
-      examType: examStyle === "mec-ug" ? "mec-ug" : "mec-pg",
+      examType: selectedSyllabus,
       type: "mock-test",
       durationMinutes: calculatedDuration,
       questions: selectedQuestions,
@@ -877,7 +898,7 @@ export default function PracticeView({
       correctOptionIndex: draftCorrectIdx,
       explanation: draftExplanation || "No custom explanation provided.",
       subject: draftSubject,
-      topic: targetExam === "mec-ug" ? draftTopic : "General Core",
+      topic: currentExamStyle === "mec-ug" ? draftTopic : "General Core",
       referenceYear: new Date().getFullYear().toString()
     };
 
@@ -970,40 +991,23 @@ export default function PracticeView({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Main List */}
           <div className="lg:col-span-2 space-y-4">
-            {/* View Selector toggle */}
-            <div className="flex bg-portal-inset p-1 rounded-xl border border-portal-border justify-between items-center px-3 py-2">
-              <span className="text-[10px] font-bold text-portal-muted uppercase tracking-wider">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-portal-border bg-portal-inset px-3 py-2">
+              <label htmlFor="practice-syllabus" className="text-[10px] font-bold uppercase tracking-wider text-portal-muted">
                 Select Practice Syllabus
-              </span>
-              <div className="flex gap-1 bg-portal-surface p-0.5 rounded-lg border border-portal-border">
-                {isSharedPractice ? (
-                  <span className="px-2.5 py-1 text-[10px] font-bold text-portal-brand">Shared Question Bank</span>
-                ) : currentExamStyle === "mec-ug" ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExamStyle("mec-ug");
-                      setSelectedSubject(ugSubjectTab);
-                      setSelectedTopic(null);
-                    }}
-                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
-                  >
-                    MEC-UG (Integrated)
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExamStyle("mec-pg");
-                      setSelectedSubject(null);
-                      setSelectedTopic(null);
-                    }}
-                    className="px-2.5 py-1 text-[10px] font-bold rounded transition-colors cursor-pointer border-portal-brand/40 bg-portal-brand/15 text-portal-brand shadow"
-                  >
-                    {selectedExam?.name || targetExam.toUpperCase()} / Clinician Syllabus
-                  </button>
+              </label>
+              <select
+                id="practice-syllabus"
+                value={selectedSyllabus}
+                onChange={(event) => setSyllabusExam(event.target.value)}
+                className="max-w-full rounded-lg border border-portal-control bg-portal-surface px-2.5 py-1.5 text-xs font-semibold text-portal-text"
+              >
+                {!syllabusOptions.some(option => option.value === selectedSyllabus) && (
+                  <option value={selectedSyllabus}>{selectedExam?.name || selectedSyllabus.toUpperCase()}</option>
                 )}
-              </div>
+                {syllabusOptions.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </div>
 
             {isSharedPractice && (
@@ -1014,7 +1018,7 @@ export default function PracticeView({
               <p className="bg-portal-surface border border-portal-border rounded-xl p-4 text-sm text-portal-muted">
                 No practice subjects are available for this exam.
               </p>
-            ) : examStyle === "mec-ug" ? (
+            ) : currentExamStyle === "mec-ug" ? (
               /* MEC-UG specific practice list: Physics, Chemistry, Botany, Zoology, MAT using subject tabs */
               <div className="space-y-4" id="mec-ug-syllabus-view">
                 {/* Subject Tabs in place of PG preclinical/clinical/short */}
@@ -1383,7 +1387,7 @@ export default function PracticeView({
 
           {creatorMode === "interactive" && (
             <form onSubmit={handleAddUserDraft} className="space-y-5">
-              <div className={`grid grid-cols-1 ${targetExam === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
+              <div className={`grid grid-cols-1 ${currentExamStyle === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
                 <div>
                   <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                     Syllabus Subject Tag
@@ -1399,7 +1403,7 @@ export default function PracticeView({
                   </select>
                 </div>
 
-                {targetExam === "mec-ug" && (
+                {currentExamStyle === "mec-ug" && (
                   <div>
                     <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Topic Tag (MEC-UG chapter)
@@ -1487,7 +1491,7 @@ export default function PracticeView({
 
           {creatorMode === "bulk" && (
             <div className="space-y-5">
-              <div className={`grid grid-cols-1 ${targetExam === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
+              <div className={`grid grid-cols-1 ${currentExamStyle === "mec-ug" ? "md:grid-cols-2" : "md:grid-cols-1"} gap-4`}>
                 <div>
                   <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                     Target Subject Tag
@@ -1503,7 +1507,7 @@ export default function PracticeView({
                   </select>
                 </div>
 
-                {targetExam === "mec-ug" && (
+                {currentExamStyle === "mec-ug" && (
                   <div>
                     <label className="block text-[10px] font-bold text-portal-muted uppercase tracking-wider mb-2">
                       Target Topic Tag (MEC-UG chapter)

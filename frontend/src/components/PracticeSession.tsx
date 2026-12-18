@@ -21,23 +21,19 @@ import {
   Flag
 } from "lucide-react";
 import { Question, QuestionSet, BookmarkedQuestion } from "../types";
+import { useTimedExam } from "../hooks/useTimedExam";
 
 interface PracticeSessionProps {
-  set: QuestionSet;
+  set?: QuestionSet;
   bookmarks: BookmarkedQuestion[];
   onToggleBookmark: (question: Question, setName: string, examType: string, setId: string) => void;
-  onSessionComplete: (
-    setId: string,
-    mode: "timed" | "tutor",
-    timeSpentSeconds: number,
-    correctCount: number,
-    incorrectCount: number,
-    leftCount: number,
-    selectedAnswers: { [qId: string]: number }
-  ) => void;
+  onHistoryChanged: () => void;
   onExit: () => void;
   onAskGeminiTutor: (question: Question) => void;
   initialMode?: "timed" | "tutor";
+  isSubjectPractice?: boolean;
+  timedAttemptId?: string;
+  onTimedAttemptOpened?: (id: string) => void;
   userEmail?: string;
 }
 
@@ -54,60 +50,85 @@ function getCorrectPct(q: Question): number {
   return 55 + (sum % 38); // returns a percentage between 55% and 93%
 }
 
+const loadingExam: QuestionSet = {
+  id: "", title: "Timed Exam", examType: "", type: "mock-test",
+  durationMinutes: 0, questions: [], isFree: false, price: 0
+};
+
 export default function PracticeSession({
-  set,
+  set: sourceSet = loadingExam,
   bookmarks,
   onToggleBookmark,
-  onSessionComplete,
+  onHistoryChanged,
   onExit,
   onAskGeminiTutor,
   initialMode,
+  isSubjectPractice = false,
+  timedAttemptId,
+  onTimedAttemptOpened,
   userEmail
 }: PracticeSessionProps) {
-  const [mode, setMode] = useState<"select" | "active">(initialMode ? "active" : "select");
-  const [sessionMode, setSessionMode] = useState<"timed" | "tutor">(initialMode || "timed");
+  const timedExam = useTimedExam(timedAttemptId, onTimedAttemptOpened);
+  const timedAttempt = timedExam.attempt;
+  const result = timedAttempt?.result;
+  const usesServerTimer = !isSubjectPractice && /^[1-9]\d*$/.test(sourceSet.id);
+  const set = timedAttempt ? {
+    ...sourceSet,
+    id: timedAttempt.setId,
+    title: timedAttempt.title,
+    examType: timedAttempt.examType,
+    durationMinutes: Math.round((Date.parse(timedAttempt.expiresAt) - Date.parse(timedAttempt.startedAt)) / 60000),
+    correctMarks: timedAttempt.correctMarks,
+    incorrectMarks: timedAttempt.incorrectMarks
+  } : sourceSet;
+
+  const [practiceMode, setMode] = useState<"select" | "active">(initialMode ? "active" : "select");
+  const [practiceSessionMode, setSessionMode] = useState<"timed" | "tutor">(initialMode || "timed");
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<{ [qId: string]: number }>({});
-  const [timeRemaining, setTimeRemaining] = useState(set.durationMinutes * 60);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isTimeUp, setIsTimeUp] = useState(false);
-  const [revealedTutorAnswers, setRevealedTutorAnswers] = useState<{ [qId: string]: boolean }>({});
-  
-  // Local Questions State (Lazy loading from DB)
-  const [localQuestions, setLocalQuestions] = useState<Question[]>(set.questions || []);
-  const [isLoadingQuestions, setIsLoadingQuestions] = useState(set.questions.length === 0);
+  const [practiceAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [practiceTimeRemaining, setTimeRemaining] = useState(set.durationMinutes * 60);
+  const [practiceSubmitted, setHasSubmitted] = useState(false);
+  const [practiceTimeUp, setIsTimeUp] = useState(false);
+  const [revealedTutorAnswers, setRevealedTutorAnswers] = useState<Record<string, boolean>>({});
+  const [practiceQuestions, setPracticeQuestions] = useState<Question[]>(sourceSet.questions);
+  const [tutorLoading, setTutorLoading] = useState(false);
+  const [tutorError, setTutorError] = useState("");
+  const practiceRun = useRef(0);
+  const practiceSessionId = isSubjectPractice ? `${set.id}-${practiceRun.current}` : undefined;
+
+  const mode = timedAttempt ? "active" : practiceMode;
+  const sessionMode = timedAttempt ? "timed" : practiceSessionMode;
+  const selectedAnswers = timedAttempt?.answers ?? practiceAnswers;
+  const timeRemaining = timedAttempt ? timedExam.secondsRemaining : practiceTimeRemaining;
+  const hasSubmitted = timedAttempt ? Boolean(result) : practiceSubmitted;
+  const isTimeUp = timedAttempt ? result?.completedAt === timedAttempt.expiresAt : practiceTimeUp;
+  const localQuestions = timedAttempt ? timedAttempt.questions.map(question => ({
+    ...question,
+    correctOptionIndex: question.correctOptionIndex ?? -1,
+    explanation: question.explanation ?? ""
+  })) : practiceQuestions;
+  const isLoadingQuestions = tutorLoading || timedExam.busy;
+  const answerLocked = Boolean(timedAttempt && (timedExam.busy || timeRemaining === 0));
+  const reportedAttempt = useRef<string | undefined>(undefined);
+  const pendingPracticeSaves = useRef(new Set<Promise<void>>());
 
   useEffect(() => {
-    if (set.questions.length === 0 && set.id && set.id !== "custom_workout") {
-      setIsLoadingQuestions(true);
-      fetch(`/api/question-sets/${set.id}`)
-        .then(res => res.json())
-        .then(data => {
-          if (data.status && data.set && data.set.questions) {
-            const mappedQs = data.set.questions.map((q: any) => {
-              const correctIndex = q.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
-              return {
-                id: String(q.id),
-                questionText: q.question_text,
-                options: q.options.sort((a: any, b: any) => a.option_index - b.option_index).map((o: any) => o.option_text),
-                correctOptionIndex: correctIndex !== -1 ? correctIndex : 0,
-                explanation: q.explanation || "",
-                subject: q.subject?.name || "",
-                topic: q.topic?.name || ""
-              };
-            });
-            setLocalQuestions(mappedQs);
-          } else {
-            console.error("Failed to load questions for set", set.id);
-          }
-        })
-        .catch(err => console.error("Error loading set questions:", err))
-        .finally(() => setIsLoadingQuestions(false));
-    } else {
-      setLocalQuestions(set.questions);
-      setIsLoadingQuestions(false);
+    if (result?.examAttemptId && reportedAttempt.current !== result.examAttemptId) {
+      reportedAttempt.current = result.examAttemptId;
+      onHistoryChanged();
     }
-  }, [set.id, set.questions]);
+  }, [result, onHistoryChanged]);
+
+  useEffect(() => {
+    if (hasSubmitted) setConfirmModal(null);
+  }, [hasSubmitted]);
+
+  useEffect(() => {
+    if (timedAttempt?.id) {
+      setCurrentIdx(0);
+      setActiveResultTab("summary");
+    }
+  }, [timedAttempt?.id]);
 
   // Double back click states
   const [backClickCount, setBackClickCount] = useState(0);
@@ -174,7 +195,8 @@ export default function PracticeSession({
     }
   };
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const localSubmit = useRef<() => void>(() => {});
   const timeSpentRef = useRef<number>(0);
 
   const handleActiveBackClick = () => {
@@ -184,7 +206,9 @@ export default function PracticeSession({
       setConfirmModal({
         isOpen: true,
         title: "Exit Practice Session?",
-        message: "Are you sure you want to exit this active practice session? Your progress will be lost.",
+        message: timedAttempt
+          ? "Your saved answers will be kept. The exam timer will continue running."
+          : "Are you sure you want to exit this active practice session? Your progress will be lost.",
         onConfirm: () => {
           onExit();
         }
@@ -202,27 +226,25 @@ export default function PracticeSession({
     }, 100);
   };
 
-  // Initialize and clean up timer for Timed Mode
   useEffect(() => {
-    if (mode === "active" && sessionMode === "timed" && !hasSubmitted) {
-      timerRef.current = setInterval(() => {
-        timeSpentRef.current += 1;
-        setTimeRemaining((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current!);
-            setIsTimeUp(true);
-            handleSubmitSession();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+    if (timedAttempt || mode !== "active" || sessionMode !== "timed" || hasSubmitted) return;
+
+    const started = performance.now();
+    timerRef.current = setInterval(() => {
+      timeSpentRef.current = Math.floor((performance.now() - started) / 1000);
+      const remaining = Math.max(0, set.durationMinutes * 60 - timeSpentRef.current);
+      setTimeRemaining(remaining);
+      if (remaining === 0) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        setIsTimeUp(true);
+        localSubmit.current();
+      }
+    }, 250);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [mode, sessionMode, hasSubmitted]);
+  }, [timedAttempt?.id, mode, sessionMode, hasSubmitted, set.durationMinutes]);
 
   // Intercept browser back button twice on device during active session
   useEffect(() => {
@@ -234,7 +256,9 @@ export default function PracticeSession({
         setConfirmModal({
           isOpen: true,
           title: "Exit Practice Session?",
-          message: "Are you sure you want to exit this active practice session? Your progress will be lost.",
+          message: timedAttempt
+          ? "Your saved answers will be kept. The exam timer will continue running."
+          : "Are you sure you want to exit this active practice session? Your progress will be lost.",
           onConfirm: () => {
             onExit();
           }
@@ -248,7 +272,44 @@ export default function PracticeSession({
     }
   }, [mode, hasSubmitted]);
 
-  const handleStartSession = (selected: "timed" | "tutor") => {
+  const handleStartSession = async (selected: "timed" | "tutor") => {
+    setTutorError("");
+    if (selected === "timed" && usesServerTimer) {
+      await timedExam.start(sourceSet.id);
+      return;
+    }
+
+    if (selected === "tutor" && practiceQuestions.length === 0 && usesServerTimer) {
+      setTutorLoading(true);
+      try {
+        const response = await fetch(`/api/question-sets/${sourceSet.id}`);
+        const data = await response.json();
+        if (!response.ok || !data.set?.questions?.length) throw new Error("No tutor questions are available.");
+        const questions: Question[] = data.set.questions.map((question: any) => {
+          const options = [...question.options].sort((a, b) => a.option_index - b.option_index);
+          return {
+            id: String(question.id),
+            questionText: question.question_text,
+            options: options.map(option => option.option_text),
+            correctOptionIndex: options.findIndex(option => Boolean(Number(option.is_correct))),
+            explanation: question.explanation || "",
+            subject: question.subject?.name,
+            topic: question.topic?.name
+          };
+        });
+        setPracticeQuestions(questions);
+      } catch (error) {
+        setTutorError(error instanceof Error ? error.message : "Tutor questions could not be loaded.");
+        return;
+      } finally {
+        setTutorLoading(false);
+      }
+    } else if (practiceQuestions.length === 0) {
+      setTutorError("This practice set has no questions.");
+      return;
+    }
+
+    practiceRun.current++;
     setSessionMode(selected);
     setMode("active");
     setTimeRemaining(set.durationMinutes * 60);
@@ -257,11 +318,16 @@ export default function PracticeSession({
     setCurrentIdx(0);
     setHasSubmitted(false);
     setIsTimeUp(false);
+    setActiveResultTab("summary");
     timeSpentRef.current = 0;
   };
 
   const handleSelectOption = (qId: string, optIdx: number) => {
-    if (hasSubmitted) return; // Locked in timed mode after submit
+    if (hasSubmitted) return;
+    if (timedAttempt) {
+      void timedExam.save(qId, optIdx);
+      return;
+    }
     
     setSelectedAnswers(prev => ({ ...prev, [qId]: optIdx }));
     
@@ -269,32 +335,38 @@ export default function PracticeSession({
       setRevealedTutorAnswers(prev => ({ ...prev, [qId]: true }));
     }
 
-    // Asynchronously record the attempt in the backend
-    try {
-      const token = localStorage.getItem("nepmed_auth_token");
-      if (token) {
-        // Resolve if we are in a specific Question Set
-        const questionSetId = set?.id && !set.id.startsWith("mock-") && !set.id.startsWith("dummy") ? set.id : null;
-        
-        // Fire and forget API call
-        fetch("/api/question-attempts", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}`,
-            "Accept": "application/json"
-          },
-          body: JSON.stringify({
-            question_id: qId,
-            question_set_id: questionSetId,
-            selected_option_index: optIdx,
-            time_taken_seconds: 0 // In the future, this can use a local timer diff
-          })
-        }).catch(err => console.error("Failed to sync attempt to DB:", err));
-      }
-    } catch (err) {
-      console.error(err);
-    }
+    const token = localStorage.getItem("nepmed_auth_token");
+    if (!token) return;
+
+    const questionSetId = !isSubjectPractice && /^[1-9]\d*$/.test(set.id) ? set.id : null;
+    const pending = pendingPracticeSaves.current;
+    const save = fetch("/api/question-attempts", {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        question_id: qId,
+        question_set_id: questionSetId,
+        mode: questionSetId && sessionMode === "tutor" ? "tutor" : undefined,
+        practice_session: practiceSessionId ? {
+          id: practiceSessionId,
+          title: set.title,
+          exam_type: set.examType,
+          mode: sessionMode
+        } : undefined,
+        selected_option_index: optIdx,
+        time_taken_seconds: 0
+      })
+    }).then(response => {
+      if (!response.ok) throw new Error(`Attempt recording failed (${response.status})`);
+    }).catch(error => console.error("Failed to save attempt:", error));
+
+    pending.add(save);
+    void save.then(() => pending.delete(save));
   };
 
   const handleNext = () => {
@@ -310,35 +382,17 @@ export default function PracticeSession({
   };
 
   const handleSubmitSession = () => {
+    if (timedAttempt) {
+      void timedExam.submit();
+      return;
+    }
     if (timerRef.current) clearInterval(timerRef.current);
     setHasSubmitted(true);
     
-    // Calculate summary
-    let correct = 0;
-    let incorrect = 0;
-    let left = 0;
-
-    localQuestions.forEach(q => {
-      const selected = selectedAnswers[q.id];
-      if (selected === undefined || selected === -1) {
-        left++;
-      } else if (selected === q.correctOptionIndex) {
-        correct++;
-      } else {
-        incorrect++;
-      }
-    });
-
-    onSessionComplete(
-      set.id,
-      sessionMode,
-      timeSpentRef.current,
-      correct,
-      incorrect,
-      left,
-      selectedAnswers
-    );
+    void Promise.all([...pendingPracticeSaves.current]).then(onHistoryChanged);
   };
+
+  localSubmit.current = handleSubmitSession;
 
   // Helper formatting for seconds to MM:SS
   const formatTime = (seconds: number) => {
@@ -349,6 +403,20 @@ export default function PracticeSession({
 
   const activeQuestion = localQuestions[currentIdx];
   const isBookmarked = activeQuestion ? bookmarks.some(b => b.questionId === activeQuestion.id) : false;
+
+  if (timedAttemptId && !timedAttempt) {
+    return (
+      <div className="portal-page space-y-4 text-portal-text">
+        <button type="button" onClick={onExit} className="portal-primary-button rounded-lg px-4 py-2">Back</button>
+        {timedExam.error ? (
+          <>
+            <p role="alert">{timedExam.error}</p>
+            <button type="button" onClick={() => void timedExam.load(timedAttemptId)}>Try again</button>
+          </>
+        ) : <p role="status">Loading timed exam…</p>}
+      </div>
+    );
+  }
 
   // Render Mode Selection screen before entering active session
   if (mode === "select") {
@@ -371,12 +439,13 @@ export default function PracticeSession({
               {isLoadingQuestions ? (
                 <span className="animate-pulse">Loading questions...</span>
               ) : (
-                `Contains ${localQuestions.length} high-yield boards questions • Duration: ${set.durationMinutes} Minutes`
+                `Contains ${set.questionCount ?? localQuestions.length} questions • Duration: ${set.durationMinutes} minutes`
               )}
             </p>
           </div>
         </div>
 
+        {(tutorError || timedExam.error) && <p role="alert" className="mb-4 text-sm text-portal-danger">{tutorError || timedExam.error}</p>}
         <div className="grid grid-cols-1 gap-4">
           {/* Tutor Mode Selector */}
           <button
@@ -413,7 +482,7 @@ export default function PracticeSession({
               <Clock className={`w-5 h-5 ${isLoadingQuestions ? "text-portal-muted" : "text-portal-accent"}`} />
             </div>
             <div>
-              <h4 className={`font-bold transition-colors ${isLoadingQuestions ? "text-portal-muted" : "text-portal-text group-hover:text-portal-brand"}`}>Exam Timed Simulator</h4>
+              <h4 className={`font-bold transition-colors ${isLoadingQuestions ? "text-portal-muted" : "text-portal-text group-hover:text-portal-brand"}`}>{usesServerTimer ? "Start or Resume Timed Exam" : "Timed Practice"}</h4>
               <p className="text-xs text-portal-muted mt-1 leading-relaxed">
                 Realistic exam constraints. Strictly timed with a count-down. Review your overall scores, success rates, and full standard/Gemini explanations only after finishing.
               </p>
@@ -432,7 +501,7 @@ export default function PracticeSession({
     
     const correctMarks = set.correctMarks ?? 1;
     const incorrectMarks = set.incorrectMarks ?? 0.25;
-    const finalScore = Number(((correctCount * correctMarks) - (incorrectCount * incorrectMarks)).toFixed(2));
+    const finalScore = result?.score ?? Number(((correctCount * correctMarks) - (incorrectCount * incorrectMarks)).toFixed(2));
     const maxPossibleScore = totalCount * correctMarks;
     
     const accuracyPct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
@@ -596,17 +665,23 @@ export default function PracticeSession({
                 </div>
               </div>
 
+              {timedExam.error && <p role="alert" className="text-sm text-portal-danger">{timedExam.error}</p>}
               <div className="pt-4 border-t border-portal-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="text-xs text-portal-muted">
-                  Completed in <strong className="text-portal-text">{formatTime(timeSpentRef.current)}</strong>
+                  Completed in <strong className="text-portal-text">{formatTime(result?.timeSpentSeconds ?? timeSpentRef.current)}</strong>
                 </div>
                 <div className="flex gap-2">
                   <button
+                    disabled={timedExam.busy || Boolean(timedAttempt && !timedAttempt.setId)}
                     onClick={() => {
-                      setMode("select");
-                      setHasSubmitted(false);
+                      if (timedAttempt) {
+                        void timedExam.start(timedAttempt.setId, timedAttempt.id);
+                      } else {
+                        setMode("select");
+                        setHasSubmitted(false);
+                      }
                     }}
-                    className="bg-portal-surface hover:bg-portal-hover text-portal-text font-semibold text-xs px-4 py-2.5 rounded-xl border border-portal-border transition-colors cursor-pointer"
+                    className="bg-portal-surface hover:bg-portal-hover text-portal-text font-semibold text-xs px-4 py-2.5 rounded-xl border border-portal-border transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Retake This Set
                   </button>
@@ -990,6 +1065,7 @@ export default function PracticeSession({
               {/* Exit/Submit early Button */}
               {!hasSubmitted && (
                 <button
+                  disabled={timedExam.busy}
                   onClick={() => {
                     const confirmMsg = sessionMode === "timed" 
                       ? "Are you sure you want to finish your timed board exam and view your score evaluation report?" 
@@ -1012,6 +1088,12 @@ export default function PracticeSession({
           </div>
         </div>
 
+        {timedAttempt && (
+          <p role={timedExam.error ? "alert" : "status"} className="text-xs text-portal-muted">
+            {timedExam.error || (timedExam.busy ? "Syncing with the exam server…" : timeRemaining === 0
+              ? "Time is up. Retrieving your result…" : "Answers are saved as you select them.")}
+          </p>
+        )}
         {/* Current Question Block Card */}
         <div className="bg-portal-surface border border-portal-border rounded-xl p-6 shadow-xl relative overflow-hidden">
           {/* Question Meta Row */}
@@ -1030,17 +1112,18 @@ export default function PracticeSession({
                 <span>Report Issue</span>
               </button>
 
-              {/* Bookmark Question */}
-              <button
-                onClick={() => onToggleBookmark(activeQuestion, set.title, set.examType, set.id)}
-                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                  isBookmarked 
-                    ? "bg-portal-accent/10 text-portal-accent border-portal-accent/20 animate-bounce"
-                    : "bg-portal-surface text-portal-muted border-portal-border hover:text-portal-text"
-                }`}
-              >
-                <Bookmark className="w-4 h-4 fill-current" />
-              </button>
+              {!timedAttempt && (
+                <button
+                  onClick={() => onToggleBookmark(activeQuestion, set.title, set.examType, set.id)}
+                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    isBookmarked
+                      ? "bg-portal-accent/10 text-portal-accent border-portal-accent/20 animate-bounce"
+                      : "bg-portal-surface text-portal-muted border-portal-border hover:text-portal-text"
+                  }`}
+                >
+                  <Bookmark className="w-4 h-4 fill-current" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1096,7 +1179,8 @@ export default function PracticeSession({
                 <button
                   key={optIdx}
                   onClick={() => handleSelectOption(activeQuestion.id, optIdx)}
-                  disabled={hasSubmitted || (sessionMode === "tutor" && hasAnsweredQ)}
+                  aria-pressed={isSelected}
+                  disabled={hasSubmitted || answerLocked || (sessionMode === "tutor" && hasAnsweredQ)}
                   className={`w-full text-left p-4 rounded-xl border text-sm transition-all flex items-start gap-3 cursor-pointer ${optionStyle}`}
                 >
                   <span className="w-5 h-5 rounded-full bg-portal-surface border border-portal-border flex items-center justify-center font-bold text-[10px] shrink-0 text-portal-secondary">
@@ -1163,6 +1247,7 @@ export default function PracticeSession({
           
           {currentIdx === localQuestions.length - 1 ? (
             <button
+              disabled={timedExam.busy}
               onClick={() => {
                 const confirmMsg = sessionMode === "timed" 
                   ? "Are you sure you want to finish your timed board exam and view your score evaluation report?" 

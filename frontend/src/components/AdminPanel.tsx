@@ -1073,6 +1073,7 @@ export default function AdminPanel({
         if (activeEditSet && activeEditSet.id === csvModalTarget.setId) {
           const updatedSet = {
             ...activeEditSet,
+            questionCount: parsed.length,
             questions: parsed
           };
           setActiveEditSet(updatedSet);
@@ -1509,7 +1510,9 @@ export default function AdminPanel({
       return;
     }
 
-    const updatedSets = allSets.map(s => s.id === activeEditSet.id ? activeEditSet : s);
+    const updatedSets = allSets.map(s => s.id === activeEditSet.id
+      ? { ...activeEditSet, questionCount: activeEditSet.questions.length }
+      : s);
     onSaveSets(updatedSets);
     setActiveEditSet(null);
     triggerNotification("Saved all configurations & question bank changes!");
@@ -2780,7 +2783,7 @@ export default function AdminPanel({
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-mono">
                                     <span className="uppercase text-violet-400 font-bold">{set.examType}</span>
                                     <span>•</span>
-                                    <span className="text-slate-400">{set.questions.length} Questions</span>
+                                    <span className="text-slate-400">{set.questionCount ?? set.questions.length} Questions</span>
                                     {set.province && (
                                       <>
                                         <span>•</span>
@@ -2841,7 +2844,7 @@ export default function AdminPanel({
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-mono">
                                     <span className="uppercase text-violet-400 font-bold">{set.examType}</span>
                                     <span>•</span>
-                                    <span className="text-slate-400">{set.questions.length} Questions</span>
+                                    <span className="text-slate-400">{set.questionCount ?? set.questions.length} Questions</span>
                                     {set.province && (
                                       <>
                                         <span>•</span>

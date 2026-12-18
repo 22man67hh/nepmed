@@ -49,6 +49,10 @@ export interface QuestionSet {
 
 export interface UserProgress {
   setId: string;
+  examAttemptId?: string;
+  province?: string | null;
+  title?: string;
+  examType?: string;
   completedAt: string; // ISO Date
   timeSpentSeconds: number;
   score: number;

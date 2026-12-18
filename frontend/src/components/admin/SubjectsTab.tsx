@@ -1,9 +1,33 @@
 import React, { useState, useMemo } from "react";
 import { Plus, AlertCircle, Edit3, Trash2, X, Search, Filter, RefreshCw } from "lucide-react";
+import type { Exam } from "../../types";
+
+interface SubjectExam extends Exam {
+  pivot: { weight: string | number | null };
+}
+
+interface AdminSubject {
+  uuid: string;
+  name: string;
+  code?: string | null;
+  slug?: string | null;
+  status?: "active" | "inactive";
+  exam_id?: Exam["id"] | null;
+  weight?: string | number | null;
+  exams?: SubjectExam[];
+}
+
+const emptySubjectForm = { name: "", status: "active" };
+
+function getSubjectExams(subject: AdminSubject, exams: Exam[]): SubjectExam[] {
+  if (subject.exams?.length) return subject.exams;
+  const legacyExam = exams.find((exam) => String(exam.id) === String(subject.exam_id));
+  return legacyExam ? [{ ...legacyExam, pivot: { weight: subject.weight ?? null } }] : [];
+}
 
 interface SubjectsTabProps {
-  dbSubjects: any[];
-  dbExams: any[];
+  dbSubjects: AdminSubject[];
+  dbExams: Exam[];
   dbTopics: any[];
   fetchSubjects: () => Promise<void>;
   fetchTopics: () => Promise<void>;
@@ -20,8 +44,14 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
 }) => {
   // Modal / Form States for Subject CRUD
   const [showSubjectModal, setShowSubjectModal] = useState(false);
-  const [editingSubject, setEditingSubject] = useState<any | null>(null);
-  const [subjectForm, setSubjectForm] = useState({ name: "", exam_id: "", weight: "0", icon: "book", status: "active" });
+  const [editingSubject, setEditingSubject] = useState<AdminSubject | null>(null);
+  const [subjectForm, setSubjectForm] = useState(emptySubjectForm);
+  const [examWeights, setExamWeights] = useState<Record<string, string>>({});
+  const [examToAdd, setExamToAdd] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const availableExams = dbExams.filter((exam) => !(String(exam.id) in examWeights));
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -42,7 +72,8 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
 
       // Exam Filter Match
       const matchesExam =
-        filterExamId === "all" || String(sub.exam_id) === String(filterExamId);
+        filterExamId === "all" ||
+        getSubjectExams(sub, dbExams).some((exam) => String(exam.id) === filterExamId);
 
       // Status Filter Match
       const matchesStatus =
@@ -50,79 +81,63 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
 
       return matchesSearch && matchesExam && matchesStatus;
     });
-  }, [dbSubjects, searchQuery, filterExamId, filterStatus]);
+  }, [dbSubjects, dbExams, searchQuery, filterExamId, filterStatus]);
+
+  const openSubjectForm = (subject: AdminSubject | null) => {
+    setEditingSubject(subject);
+    setSubjectForm(subject ? { name: subject.name, status: subject.status ?? "active" } : emptySubjectForm);
+    setExamWeights(Object.fromEntries(
+      subject ? getSubjectExams(subject, dbExams).map((exam) => [String(exam.id), String(exam.pivot.weight ?? "")]) : []
+    ));
+    setExamToAdd("");
+    setSaveError("");
+    setShowSubjectModal(true);
+  };
 
   const handleSubjectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subjectForm.name.trim()) return;
+    const name = subjectForm.name.trim();
+    if (isSaving || !name) return;
 
-    // Generate a unique 10-char code using subject name and random string
     const randSuffix = Math.floor(Math.random() * 100000).toString();
-    const cleanPrefix = subjectForm.name.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5);
-    const uniqueCode = (cleanPrefix + randSuffix).slice(0, 10);
+    const cleanPrefix = name.toLowerCase().replace(/[^a-z]/g, "").slice(0, 5);
+    const code = editingSubject?.code || cleanPrefix + randSuffix;
+    const token = localStorage.getItem("nepmed_auth_token");
+    const headers = new Headers({ "Content-Type": "application/json", Accept: "application/json" });
+    if (token) headers.set("Authorization", `Bearer ${token}`);
 
+    setSaveError("");
+    setIsSaving(true);
     try {
-      if (editingSubject) {
-        const res = await fetch(`/api/subjects/${editingSubject.uuid || editingSubject.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: subjectForm.name,
-            code: uniqueCode,
-            exam_id: subjectForm.exam_id ? parseInt(subjectForm.exam_id) : null,
-            weight: parseFloat(subjectForm.weight) || 0,
-            status: subjectForm.status,
-            description: ""
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status) {
-            setMessage("Subject updated successfully in database!");
-            fetchSubjects();
-          }
-        }
-      } else {
-        const res = await fetch("/api/subjects", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: subjectForm.name,
-            code: uniqueCode,
-            exam_id: subjectForm.exam_id ? parseInt(subjectForm.exam_id) : null,
-            weight: parseFloat(subjectForm.weight) || 0,
-            status: subjectForm.status,
-            description: ""
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status) {
-            setMessage("Subject added successfully to database!");
-            fetchSubjects();
-          }
-        }
+      const res = await fetch(editingSubject ? `/api/subjects/${editingSubject.uuid}` : "/api/subjects", {
+        method: editingSubject ? "PUT" : "POST",
+        headers,
+        body: JSON.stringify({
+          name,
+          code,
+          status: subjectForm.status,
+          exam_assignments: Object.entries(examWeights).map(([exam_id, weight]) => ({
+            exam_id,
+            weight: weight === "" ? null : weight
+          }))
+        })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.status) {
+        const errors = data?.errors as Record<string, string[]> | undefined;
+        setSaveError(Object.values(errors ?? {})[0]?.[0] || data?.message || "Failed to save subject.");
+        return;
       }
+
+      await fetchSubjects();
+      setMessage(editingSubject ? "Subject updated successfully!" : "Subject created successfully!");
+      setShowSubjectModal(false);
     } catch (error) {
       console.error("Subject save error:", error);
-      setMessage("Failed to save subject.");
+      setSaveError("Failed to save subject.");
+    } finally {
+      setIsSaving(false);
     }
-
-    setShowSubjectModal(false);
-    setEditingSubject(null);
-    setSubjectForm({ name: "", exam_id: "", weight: "0", icon: "book", status: "active" });
-  };
-
-  const handleEditSubjectClick = (sub: any) => {
-    setEditingSubject(sub);
-    setSubjectForm({
-      name: sub.name,
-      exam_id: sub.exam_id ? String(sub.exam_id) : "",
-      weight: String(sub.weight || 0),
-      icon: sub.icon || "book",
-      status: sub.status || "active"
-    });
-    setShowSubjectModal(true);
   };
 
   const handleDeleteSubject = async (uuid: string) => {
@@ -233,11 +248,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => {
-            setEditingSubject(null);
-            setSubjectForm({ name: "", exam_id: dbExams[0]?.id || "", weight: "0", icon: "book", status: "active" });
-            setShowSubjectModal(true);
-          }}
+          onClick={() => openSubjectForm(null)}
           className="admin-button-primary font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-lg shadow-violet-600/10 shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -340,8 +351,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
             <thead>
               <tr className="bg-slate-950 border-b border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
                 <th className="py-4 px-6">Subject Name</th>
-                <th className="py-4 px-6">Exam Category</th>
-                <th className="py-4 px-6">Weight (%)</th>
+                <th className="py-4 px-6">Exam Weights</th>
                 <th className="py-4 px-6">Slug</th>
                 <th className="py-4 px-6 text-center">Status</th>
                 <th className="py-4 px-6 text-right">Actions</th>
@@ -349,7 +359,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-xs">
               {filteredSubjects.map((sub) => {
-                const connectedExam = dbExams.find(e => e.id === sub.exam_id);
+                const assignedExams = getSubjectExams(sub, dbExams);
                 const subjectTopics = dbTopics.filter(t => t.subject_id === sub.uuid);
                 const isExpanded = expandedSubjectUuid === sub.uuid;
                 
@@ -361,10 +371,16 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                         <span>{sub.name}</span>
                       </td>
                       <td className="py-4 px-6 text-slate-300">
-                        {connectedExam ? connectedExam.name : `Exam (ID: ${sub.exam_id})`}
-                      </td>
-                      <td className="py-4 px-6 font-mono text-slate-300">
-                        {sub.weight || 0}%
+                        {assignedExams.length === 0 ? "Unassigned" : (
+                          <ul className="space-y-1">
+                            {assignedExams.map((exam) => (
+                              <li key={exam.id} className="flex items-center justify-between gap-3">
+                                <span>{exam.name}</span>
+                                <span className="font-mono">{exam.pivot.weight ?? "—"}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </td>
                       <td className="py-4 px-6 font-mono text-slate-500">
                         {sub.slug}
@@ -394,7 +410,8 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => handleEditSubjectClick(sub)}
+                            onClick={() => openSubjectForm(sub)}
+                            aria-label={`Edit ${sub.name}`}
                             className="p-1.5 bg-slate-800 hover:bg-slate-755 text-slate-300 rounded-lg transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -412,7 +429,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                     
                     {isExpanded && (
                       <tr className="bg-slate-950/60 border-t border-b border-slate-850">
-                        <td colSpan={6} className="p-5">
+                        <td colSpan={5} className="p-5">
                           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 animate-in slide-in-from-top-2 duration-150 text-slate-200">
                             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
                               <div>
@@ -519,28 +536,28 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
       {/* SUBJECTS CREATE/EDIT MODAL */}
       {showSubjectModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-955/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <form onSubmit={handleSubjectSubmit} className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 text-slate-100 font-sans">
+          <form onSubmit={handleSubjectSubmit} className="bg-slate-900 border border-slate-800 w-full max-w-lg max-h-full overflow-y-auto rounded-2xl p-6 shadow-2xl space-y-4 text-slate-100 font-sans">
             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                 {editingSubject ? "✏️ Edit Subject" : "➕ Add Subject"}
               </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setShowSubjectModal(false);
-                  setEditingSubject(null);
-                }}
+                onClick={() => setShowSubjectModal(false)}
+                disabled={isSaving}
                 className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4 animate-none" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <fieldset disabled={isSaving} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Subject Name</label>
+                <label htmlFor="subject-name" className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Subject Name</label>
                 <input
+                  id="subject-name"
                   type="text"
+                  required
                   placeholder="e.g. Pathology"
                   value={subjectForm.name}
                   onChange={(e) => setSubjectForm({ ...subjectForm, name: e.target.value })}
@@ -548,32 +565,69 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Weight (%)</label>
-                <input
-                  type="number"
-                  placeholder="e.g. 15.5"
-                  value={subjectForm.weight}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, weight: e.target.value })}
-                  className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-3.5 text-white text-xs placeholder-slate-700 focus:outline-none focus:border-violet-500 transition-colors"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Parent Board Exam</label>
-                <select
-                  value={subjectForm.exam_id}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, exam_id: e.target.value })}
-                  className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-3.5 text-white text-xs focus:outline-none focus:border-violet-500 cursor-pointer font-sans"
-                >
-                  <option value="">Select parent exam</option>
-                  {dbExams.map(exam => (
-                    <option key={exam.id} value={exam.id} className="bg-slate-955 text-white font-medium font-sans">
-                      {exam.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <section aria-labelledby="subject-exam-weights" className="space-y-2">
+                <h4 id="subject-exam-weights" className="text-xs font-bold text-slate-200">Exam weights</h4>
+                <p className="text-xs text-slate-400">Add each exam that uses this subject. Leave a weight blank if it is unset.</p>
+                {Object.entries(examWeights).map(([examId, weight]) => {
+                  const examName = dbExams.find((exam) => String(exam.id) === examId)?.name ?? `Exam ${examId}`;
+                  return (
+                    <div key={examId} className="flex items-center gap-2 rounded-xl border border-slate-800 p-2">
+                      <label htmlFor={`exam-weight-${examId}`} className="flex-1 text-xs text-slate-200">
+                        {examName}
+                      </label>
+                      <input
+                        id={`exam-weight-${examId}`}
+                        aria-label={`Weight for ${examName}`}
+                        type="number"
+                        min="0"
+                        max="999.99"
+                        step="0.01"
+                        placeholder="Weight"
+                        value={weight}
+                        onChange={(e) => setExamWeights({ ...examWeights, [examId]: e.target.value })}
+                        className="w-24 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${examName}`}
+                        onClick={() => {
+                          const remaining = { ...examWeights };
+                          delete remaining[examId];
+                          setExamWeights(remaining);
+                        }}
+                        className="rounded-lg p-1.5 text-rose-400 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+                {availableExams.length > 0 && (
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Exam to add"
+                      value={examToAdd}
+                      onChange={(e) => setExamToAdd(e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+                    >
+                      <option value="">Select an exam</option>
+                      {availableExams.map((exam) => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!examToAdd}
+                      onClick={() => {
+                        setExamWeights({ ...examWeights, [examToAdd]: "" });
+                        setExamToAdd("");
+                      }}
+                      className="rounded-xl bg-slate-800 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      Add exam
+                    </button>
+                  </div>
+                )}
+                {dbExams.length === 0 && <p className="text-xs text-slate-400">Create an exam in the Exams tab to assign it here.</p>}
+              </section>
 
               <div className="space-y-1.5">
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider font-sans">Status</label>
@@ -586,24 +640,25 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
                   <option value="inactive" className="bg-slate-955 text-white">Inactive</option>
                 </select>
               </div>
-            </div>
+            </fieldset>
+
+            {saveError && <p role="alert" className="text-xs text-rose-400">{saveError}</p>}
 
             <div className="flex gap-3 pt-4 border-t border-slate-800 font-sans">
               <button
                 type="button"
-                onClick={() => {
-                  setShowSubjectModal(false);
-                  setEditingSubject(null);
-                }}
+                onClick={() => setShowSubjectModal(false)}
+                disabled={isSaving}
                 className="flex-1 bg-slate-800 hover:bg-slate-755 text-white font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
+                disabled={isSaving}
                 className="flex-1 admin-button-primary font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer font-sans"
               >
-                {editingSubject ? "Save Changes" : "Create Subject"}
+                {isSaving ? "Saving…" : editingSubject ? "Save Changes" : "Create Subject"}
               </button>
             </div>
           </form>

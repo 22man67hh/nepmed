@@ -181,27 +181,36 @@ const proxyPrefixes = [
   "/api/question-import",
   "/api/payment",
   "/api/question-attempts",
+  "/api/exam-attempts",
   "/api/leaderboard",
   "/api/my-history",
   "/api/pages",
   "/api/teams",
+  "/api/forum-categories",
+  "/api/sync-subjects",
+  "/api/forum-threads",
+  "/api/forum-replies",
   "/images/exams",
   "/storage"
 ];
 
 // Configure reverse proxy using http-proxy-middleware
-const laravelProxy = createProxyMiddleware({
+const laravelProxy = createProxyMiddleware<Request, Response>({
   target: BACKEND_URL,
   changeOrigin: true,
-  headers: {
-    host: "127.0.0.1:8000"
-  },
-  onError: (err, req, res) => {
-    console.error(`[Proxy Error] Path ${req.path}:`, err);
-    res.status(500).json({
-      error: "Failed to connect to backend API server",
-      details: err.message
-    });
+  on: {
+    error: (error, req, res) => {
+      console.error(`[Proxy Error] ${req.method} ${req.url}:`, error.message);
+      if (!("status" in res)) {
+        res.destroy();
+        return;
+      }
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res.status(502).json({ message: "The frontend could not connect to the Laravel API." });
+    }
   }
 });
 

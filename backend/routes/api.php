@@ -40,9 +40,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/question-attempts', [App\Http\Controllers\QuestionAttemptControllelr::class, 'userQuestionAttempt']);
     Route::get('/my-history', [App\Http\Controllers\QuestionAttemptControllelr::class, 'myHistory']);
+    Route::post('/sync-subjects', [App\Http\Controllers\ForumCategoryController::class, 'syncSubjects']);
 
     // Initiate payment from frontend
     Route::post('/payment/khalti/initiate', [App\Http\Controllers\PaymentController::class, 'initiateKhalti']);
+    Route::apiResource('forum-threads', App\Http\Controllers\ForumThreadController::class);
+    Route::apiResource('forum-replies', App\Http\Controllers\Forumreplycontroller::class);
+    Route::apiResource('forum-categories', App\Http\Controllers\ForumCategoryController::class);
 });
 
 Route::get('/leaderboard', [App\Http\Controllers\QuestionAttemptControllelr::class, 'leaderboard']);

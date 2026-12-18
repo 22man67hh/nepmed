@@ -54,8 +54,10 @@ export default function DashboardView({
   });
 
   const examProgress = progressList.filter(p => {
+    if (p.examAttemptId) return p.examType === targetExam && (targetExam !== "loksewa" || p.province === selectedProvince);
     const set = allSets.find(s => s.id === p.setId);
-    return set && set.examType === targetExam && (targetExam !== "loksewa" || set.province === selectedProvince);
+    if (set) return set.examType === targetExam && (targetExam !== "loksewa" || set.province === selectedProvince);
+    return p.examType === targetExam;
   });
 
   // Calculate Metrics
@@ -92,8 +94,9 @@ export default function DashboardView({
   // Setup sample data for a beautiful premium custom SVG performance line chart
   const performanceHistory = examProgress.slice(-6).map((p, idx) => {
     const set = allSets.find(s => s.id === p.setId);
+    const title = (p.title || set?.title)?.replace(/\b(Questions|Practice)\b/g, "").trim();
     return {
-      label: set ? set.title.replace("Questions", "").replace("Practice", "").substring(0, 15) + "..." : `Test ${idx+1}`,
+      label: title && title.length > 15 ? `${title.slice(0, 15)}…` : title || `Test ${idx + 1}`,
       score: p.score,
       pct: Math.round((p.correctAnswersCount / p.totalQuestions) * 100)
     };
@@ -283,7 +286,7 @@ export default function DashboardView({
 
                 <div className="flex items-center justify-between pt-2 border-t border-portal-border text-xs">
                   <span className="text-portal-muted font-mono font-bold">
-                    {set.questions.length} Medical Questions
+                    {set.questionCount ?? set.questions.length} Medical Questions
                   </span>
                   <span className="text-portal-brand font-bold group-hover:underline flex items-center gap-1">
                     Launch Paper <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
