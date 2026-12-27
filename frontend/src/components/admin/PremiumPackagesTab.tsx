@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Plus, Trash2, Edit3, X, Check, Save, Package, DollarSign, Clock, Star, ToggleLeft, ToggleRight, Info } from "lucide-react";
 import Select from "react-select";
 import { PremiumPackage, QuestionSet } from "../../types";
+import { adminAuthHeaders } from "../../adminApi";
 
 const selectStyles = {
   control: (base: any, state: any) => ({
@@ -168,10 +169,9 @@ export function PremiumPackagesTab({ setMessage, dbExams = [], allSets = [] }: P
 
       const response = await fetch(url, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
+        headers: adminAuthHeaders({
+          "Content-Type": "application/json"
+        }),
         body: JSON.stringify(payload)
       });
       
@@ -200,7 +200,7 @@ export function PremiumPackagesTab({ setMessage, dbExams = [], allSets = [] }: P
     try {
       const response = await fetch(`/api/premium-packages/${id}`, {
         method: "DELETE",
-        headers: { "Accept": "application/json" }
+        headers: adminAuthHeaders()
       });
       
       if (response.ok) {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Exam;
+use App\Models\PremiumPackages;
 use App\Models\Question;
 use App\Models\QuestionSet;
 use App\Models\User;
@@ -131,6 +132,28 @@ class TimedExamTest extends TestCase
         $this->getJson('/api/my-history')->assertOk()
             ->assertJsonPath('data.0.examAttemptId', $id)
             ->assertJsonPath('data.0.leftAnswersCount', 2);
+    }
+
+    public function test_student_profile_identifies_papers_and_exams_in_active_packages(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+        [$set] = $this->paper();
+        $package = PremiumPackages::create(['name' => 'Student pass']);
+        $package->exams()->attach($set->exam_id);
+        $package->questionSets()->attach($set->id);
+        $user->activePackages()->attach($package->id, [
+            'is_active' => true,
+            'payment_status' => 'completed',
+            'end_date' => now()->addDay(),
+        ]);
+
+        $this->getJson('/api/me')->assertOk()
+            ->assertJsonPath('user.active_packages.0.exams.0.id', $set->exam_id)
+            ->assertJsonPath('user.active_packages.0.question_sets.0.id', $set->id);
+
+        $this->travel(2)->days();
+        $this->getJson('/api/me')->assertOk()->assertJsonCount(0, 'user.active_packages');
     }
 
     private function paper(): array

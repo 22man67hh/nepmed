@@ -175,6 +175,7 @@ const proxyPrefixes = [
   "/api/exams",
   "/api/topics",
   "/api/admin-login",
+  "/api/admin-insights",
   "/api/question-sets",
   "/api/questions",
   "/api/premium-packages",
@@ -186,6 +187,7 @@ const proxyPrefixes = [
   "/api/my-history",
   "/api/pages",
   "/api/teams",
+  "/api/settings",
   "/api/forum-categories",
   "/api/sync-subjects",
   "/api/forum-threads",
@@ -384,8 +386,13 @@ app.post("/api/support/ticket", (req: Request, res: Response) => {
   res.json(newTicket);
 });
 
-app.get("/api/support/tickets", (_req: Request, res: Response) => {
-  res.json(readJsonFile<SupportTicket[]>(TICKETS_FILE, []));
+app.get("/api/support/tickets", (req: Request, res: Response) => {
+  const allTickets = readJsonFile<SupportTicket[]>(TICKETS_FILE, []);
+  const emailParam = typeof req.query.email === "string" ? req.query.email.trim().toLowerCase() : "";
+  if (emailParam) {
+    return res.json(allTickets.filter(t => (t.email || "").trim().toLowerCase() === emailParam));
+  }
+  res.json(allTickets);
 });
 
 // --- CMS & Content Management ---

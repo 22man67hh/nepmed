@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Plus, AlertCircle, Edit3, GraduationCap, Trash2, X } from "lucide-react";
 import type { Exam } from "../../types";
 import ExamImage from "../ExamImage";
+import { adminAuthHeaders } from "../../adminApi";
 
 interface ExamsTabProps {
   dbExams: Exam[];
@@ -72,7 +73,7 @@ export const ExamsTab: React.FC<ExamsTabProps> = ({
 
       const res = await fetch(editingExam ? `/api/exams/${editingExam.id}` : "/api/exams", {
         method: "POST",
-        headers: { Accept: "application/json" },
+        headers: adminAuthHeaders(),
         body: formData
       });
       const data = await res.json().catch(() => null);
@@ -106,7 +107,8 @@ export const ExamsTab: React.FC<ExamsTabProps> = ({
     if (window.confirm("Are you sure you want to delete this Exam from the database?")) {
       try {
         const res = await fetch(`/api/exams/${id}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: adminAuthHeaders()
         });
         if (res.ok) {
           setMessage("Exam deleted successfully from database!");

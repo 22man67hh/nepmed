@@ -3,24 +3,30 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from "react";
-import { 
-  Users, 
-  Mail, 
-  MapPin, 
-  Phone, 
-  Send, 
-  Ticket, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  RefreshCw, 
-  Stethoscope, 
-  BookOpen, 
-  ShieldAlert, 
-  Info 
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Info,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  RefreshCw,
+  Send,
+  Ticket,
+  Users
 } from "lucide-react";
 import { UserProfile, CMSContent } from "../types";
+import {
+  buildWhatsAppHref,
+  resolveSettingAssetUrl,
+  type SiteSettings
+} from "../siteSettings";
 
 interface TicketItem {
   id: string;
@@ -33,55 +39,167 @@ interface TicketItem {
   createdAt: string;
 }
 
+interface TeamMemberView {
+  name: string;
+  role: string;
+  avatar: string;
+  institution: string;
+  specialty: string;
+  badge?: string;
+}
+
 interface AboutUsViewProps {
   userProfile: UserProfile;
   cmsContent: CMSContent;
   dbTeams?: any[];
+  siteSettings?: SiteSettings | null;
 }
 
-export default function AboutUsView({ userProfile, cmsContent, dbTeams = [] }: AboutUsViewProps) {
-  // Contact Form / Ticket Form States
+function getInitials(name: string): string {
+  const parts = (name || "")
+    .replace(/^(dr\.?|prof\.?)\s+/i, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "TM";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatTicketDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Recent";
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric"
+  });
+}
+
+function TeamAvatar({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div className="size-12 rounded-lg bg-portal-brand/10 border border-portal-brand/25 text-portal-brand font-bold text-sm flex items-center justify-center shrink-0">
+        {getInitials(name)}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={name}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="size-12 rounded-lg bg-portal-inset border border-portal-border object-cover shrink-0"
+    />
+  );
+}
+
+export default function AboutUsView({
+  userProfile,
+  cmsContent,
+  dbTeams = [],
+  siteSettings
+}: AboutUsViewProps) {
+  const [logoError, setLogoError] = useState(false);
+  const siteLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  const siteName = siteSettings?.name?.trim() || cmsContent.brandName || "About Us";
+  const whatsappHref = buildWhatsAppHref(siteSettings?.whatsapp);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [siteLogoUrl]);
+
+  // Contact / Ticket form states
   const [ticketName, setTicketName] = useState(userProfile.name || "");
   const [ticketEmail, setTicketEmail] = useState(userProfile.email || "");
   const [ticketSubject, setTicketSubject] = useState("");
   const [ticketCategory, setTicketCategory] = useState("General Inquiry");
   const [ticketMessage, setTicketMessage] = useState("");
-  
+
+  useEffect(() => {
+    if (!ticketName && userProfile.name) setTicketName(userProfile.name);
+    if (!ticketEmail && userProfile.email) setTicketEmail(userProfile.email);
+  }, [userProfile.name, userProfile.email]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Existing Tickets list (fetched from server)
+  // Tickets list states
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
+  const [ticketsError, setTicketsError] = useState("");
 
-  // Fetch Tickets
-  const fetchTickets = async () => {
-    setLoadingTickets(true);
+  // Copy feedback
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopy = async (key: string, value: string) => {
     try {
-      const response = await fetch("/api/support/tickets");
-      if (response.ok) {
-        const data = await response.json();
-        setTickets(data);
-      }
-    } catch (e) {
-      console.error("Error fetching tickets:", e);
-    } finally {
-      setLoadingTickets(false);
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 1500);
+    } catch {
+      // Clipboard unavailable in restricted browser context
     }
   };
 
+  const userEmailKey = (userProfile.email || "").trim().toLowerCase();
+
+  const fetchTickets = useCallback(async () => {
+    setLoadingTickets(true);
+    setTicketsError("");
+    try {
+      const url = userEmailKey
+        ? `/api/support/tickets?email=${encodeURIComponent(userEmailKey)}`
+        : "/api/support/tickets";
+      const response = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!response.ok) {
+        throw new Error(`Could not load tickets (${response.status}).`);
+      }
+      const data = await response.json().catch(() => null);
+      if (!Array.isArray(data)) {
+        setTickets([]);
+        return;
+      }
+      const scoped = userEmailKey
+        ? data.filter(
+            (t: TicketItem) => (t.email || "").trim().toLowerCase() === userEmailKey
+          )
+        : data;
+      setTickets(scoped);
+    } catch (e) {
+      setTicketsError(
+        e instanceof Error ? e.message : "Could not load your support tickets."
+      );
+    } finally {
+      setLoadingTickets(false);
+    }
+  }, [userEmailKey]);
+
   useEffect(() => {
-    fetchTickets();
-  }, []);
+    void fetchTickets();
+  }, [fetchTickets]);
 
   const handleTicketSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMessage("");
     setErrorMessage("");
 
-    if (!ticketName || !ticketEmail || !ticketSubject || !ticketMessage) {
-      setErrorMessage("Please fill in all required fields to submit your inquiry.");
+    const cleanName = ticketName.trim();
+    const cleanEmail = ticketEmail.trim();
+    const cleanSubject = ticketSubject.trim();
+    const cleanMessage = ticketMessage.trim();
+
+    if (!cleanName || !cleanEmail || !cleanSubject || !cleanMessage) {
+      setErrorMessage("Please fill in all required fields before submitting.");
       return;
     }
 
@@ -89,314 +207,519 @@ export default function AboutUsView({ userProfile, cmsContent, dbTeams = [] }: A
     try {
       const response = await fetch("/api/support/ticket", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
         body: JSON.stringify({
-          name: ticketName,
-          email: ticketEmail,
-          subject: ticketSubject,
+          name: cleanName,
+          email: cleanEmail,
+          subject: cleanSubject,
           category: ticketCategory,
-          message: ticketMessage
+          message: cleanMessage
         })
       });
 
-      if (response.ok) {
-        setSuccessMessage("Your message/ticket has been opened successfully! Our medical editorial team will respond to you within 24 hours.");
-        setTicketSubject("");
-        setTicketMessage("");
-        fetchTickets(); // Refresh ticket list
-      } else {
-        const errData = await response.json();
-        setErrorMessage(errData.error || "Failed to submit ticket.");
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setErrorMessage(
+          data?.error || data?.message || `Failed to submit ticket (${response.status}).`
+        );
+        return;
       }
-    } catch (err) {
-      setErrorMessage("Network error occurred. Please try again.");
+
+      setSuccessMessage(
+        "Your support ticket has been submitted. Our team will review and respond as soon as possible."
+      );
+      setTicketSubject("");
+      setTicketMessage("");
+      void fetchTickets();
+    } catch {
+      setErrorMessage("Could not reach the support service. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Safe fallback to CMS config or default array
-  const teamList = dbTeams.length > 0 
-    ? dbTeams.filter((t: any) => t.status !== "inactive").map((t: any) => ({
-        ...t,
-        role: t.designation || t.role,
-        avatar: t.image || t.avatarUrl,
-        institution: t.hospital || t.institution,
-      }))
-    : (cmsContent?.editorialTeam || []).filter((member: any) => member.enabled !== false);
+  // Build team list safely from DB or CMS fallback
+  const teamList: TeamMemberView[] =
+    dbTeams.length > 0
+      ? dbTeams
+          .filter((t: any) => t.status !== "inactive")
+          .map((t: any) => ({
+            name: String(t.name || "Team Member"),
+            role: String(t.designation || t.role || ""),
+            avatar: String(t.image || t.avatarUrl || t.avatar || ""),
+            institution: String(t.hospital || t.institution || ""),
+            specialty: String(t.specialty || ""),
+            badge: t.badge ? String(t.badge) : undefined
+          }))
+      : (cmsContent?.editorialTeam || [])
+          .filter((member: any) => member.enabled !== false)
+          .map((member: any) => ({
+            name: String(member.name || "Team Member"),
+            role: String(member.role || ""),
+            avatar: String(member.avatar || member.avatarUrl || ""),
+            institution: String(member.institution || ""),
+            specialty: String(member.specialty || ""),
+            badge: member.badge ? String(member.badge) : undefined
+          }));
+
   const labels = cmsContent?.aboutUsLabels || {
     heroTitle: "About Us",
     heroDescription: "",
-    teamTitle: "Our Eminent Editorial Board",
+    teamTitle: "Editorial Board & Faculty",
     contactTitle: "Official Contact Details",
     contactDescription: "",
-    officeTitle: "Our Office Address",
+    officeTitle: "Office Address",
     officeText: "",
-    emailTitle: "Email Addresses",
+    emailTitle: "Email Support",
     emailText: "",
     phoneTitle: "Phone & Support Hours",
     phoneText: ""
   };
 
+  const contactEmail = siteSettings?.email?.trim() || "";
+  const contactPhone = siteSettings?.phone?.trim() || "";
+  const contactWhatsapp = siteSettings?.whatsapp?.trim() || "";
+  const contactAddress = siteSettings?.address?.trim() || "";
+
+  const contactCards = [
+    {
+      key: "email",
+      label: labels.emailTitle || "Email Support",
+      value: contactEmail || labels.emailText || "",
+      href: contactEmail ? `mailto:${contactEmail}` : null,
+      copyable: contactEmail || null,
+      icon: Mail,
+      external: false
+    },
+    {
+      key: "phone",
+      label: labels.phoneTitle || "Phone Support",
+      value: contactPhone || labels.phoneText || "",
+      href: contactPhone ? `tel:${contactPhone.replace(/\s+/g, "")}` : null,
+      copyable: contactPhone || null,
+      icon: Phone,
+      external: false
+    },
+    {
+      key: "whatsapp",
+      label: "WhatsApp",
+      value: contactWhatsapp,
+      href: whatsappHref,
+      copyable: contactWhatsapp || null,
+      icon: MessageCircle,
+      external: true
+    },
+    {
+      key: "address",
+      label: labels.officeTitle || "Office Address",
+      value: contactAddress || labels.officeText || "",
+      href: null,
+      copyable: contactAddress || null,
+      icon: MapPin,
+      external: false
+    }
+  ].filter(item => item.value.trim().length > 0 || item.key !== "whatsapp");
+
+  const inputClass =
+    "w-full bg-portal-inset border border-portal-border rounded-lg px-3 py-2 text-xs text-portal-text placeholder:text-portal-muted focus:outline-none focus:border-portal-brand transition-colors";
+
   return (
-    <div id="about-us-container" className="portal-page space-y-6 animate-in fade-in duration-200">
-      
-      {/* Hero Header */}
-      <div className="bg-portal-surface border border-portal-border rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center gap-6 shadow-sm relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-portal-brand/5 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="p-4 bg-portal-brand/10 border border-portal-brand/20 text-portal-brand rounded-2xl shrink-0">
-          <Info className="w-10 h-10" />
+    <div id="about-us-container" className="portal-page space-y-5 text-portal-text">
+      {/* Header Card */}
+      <section className="bg-portal-surface border border-portal-border rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div
+          className={`size-14 rounded-lg border flex items-center justify-center shrink-0 overflow-hidden ${
+            siteLogoUrl && !logoError
+              ? "bg-portal-inset border-portal-border p-1.5"
+              : "bg-portal-brand/10 border-portal-brand/25 text-portal-brand"
+          }`}
+        >
+          {siteLogoUrl && !logoError ? (
+            <img
+              src={siteLogoUrl}
+              alt={`${siteName} logo`}
+              className="w-full h-full object-contain"
+              onError={() => setLogoError(true)}
+            />
+          ) : (
+            <Info className="w-6 h-6" />
+          )}
         </div>
-        
-        <div className="text-center md:text-left">
-          <h2 className="text-xl md:text-2xl font-bold text-portal-text font-sans">
-            {labels.heroTitle}
-          </h2>
-          <p className="text-xs md:text-sm text-portal-secondary mt-2 leading-relaxed whitespace-pre-wrap">
-            {labels.heroDescription}
+
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-portal-text tracking-tight">
+            {siteSettings?.name?.trim() ? `About ${siteName}` : labels.heroTitle}
+          </h1>
+          <p className="text-xs sm:text-sm text-portal-secondary mt-1.5 leading-relaxed whitespace-pre-wrap max-w-3xl">
+            {siteSettings?.description?.trim() ||
+              labels.heroDescription ||
+              "Reach our editorial and technical support team or browse the faculty behind our question bank."}
           </p>
         </div>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        
-        {/* Editorial Team List (Left Column) */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-portal-brand" />
-            <h3 className="text-base font-bold text-portal-text">{labels.teamTitle}</h3>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {teamList.map((member, i) => (
-              <div key={i} className="bg-portal-surface border border-portal-border p-5 rounded-2xl flex flex-col items-center text-center hover:border-portal-border transition-colors">
-                <img 
-                  src={member.avatar} 
-                  alt={member.name}
-                  referrerPolicy="no-referrer"
-                  className="w-14 h-14 bg-portal-surface rounded-xl border border-portal-border p-1 mb-3.5"
-                />
-                <h4 className="text-sm font-bold text-portal-text leading-snug">{member.name}</h4>
-                <p className="text-[11px] text-portal-brand font-medium mt-1">{member.role}</p>
-                <p className="text-[10px] text-portal-secondary mt-1.5 leading-normal">{member.institution}</p>
-                <div className="mt-3.5 pt-2 border-t border-portal-border w-full">
-                  <p className="text-[9px] uppercase font-bold text-portal-muted tracking-wider">Expertise</p>
-                  <p className="text-[10px] text-portal-secondary font-mono mt-1 font-sans">{member.specialty}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Contact Coordinates */}
-          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4">
-            <h4 className="text-sm font-bold text-portal-text flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-portal-brand" />
-              <span>{labels.contactTitle}</span>
-            </h4>
-            <p className="text-xs text-portal-secondary leading-relaxed">
-              {labels.contactDescription}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 text-xs">
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-portal-brand shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-portal-secondary">{labels.officeTitle}</p>
-                  <p className="text-portal-secondary mt-0.5 leading-relaxed text-[11px] whitespace-pre-wrap">
-                    {labels.officeText}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <Mail className="w-4 h-4 text-portal-brand shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-portal-secondary">{labels.emailTitle}</p>
-                  <p className="text-portal-secondary mt-0.5 text-[11px] whitespace-pre-wrap leading-relaxed">
-                    {labels.emailText}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 col-span-1 sm:col-span-2">
-                <Phone className="w-4 h-4 text-portal-brand shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-portal-secondary">{labels.phoneTitle}</p>
-                  <p className="text-portal-secondary mt-0.5 leading-relaxed text-[11px] whitespace-pre-wrap">
-                    {labels.phoneText}
-                  </p>
-                </div>
-              </div>
-            </div>
+      {/* Contact Strip (Clean hairline grid) */}
+      <section className="bg-portal-surface border border-portal-border rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-portal-border flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-portal-text">
+              {labels.contactTitle || "Official Contact Details"}
+            </h2>
+            {labels.contactDescription && (
+              <p className="text-[11px] text-portal-muted mt-0.5">
+                {labels.contactDescription}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Support Tickets & Send Message Form (Right Column) */}
-        <div className="lg:col-span-5 space-y-6">
-          <div className="flex items-center gap-2.5">
-            <Ticket className="w-5 h-5 text-portal-brand" />
-            <h3 className="text-base font-bold text-portal-text">Send Us Message / Open Support Ticket</h3>
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 ${
+            contactCards.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+          } gap-px bg-portal-border`}
+        >
+          {contactCards.map(item => {
+            const Icon = item.icon;
+            const hasValue = item.value.trim().length > 0;
+            return (
+              <div
+                key={item.key}
+                className="bg-portal-surface p-4 flex flex-col justify-between gap-2 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-portal-muted">
+                    <Icon className="w-3.5 h-3.5 text-portal-brand shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+
+                  {item.copyable && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(item.key, item.copyable!)}
+                      aria-label={`Copy ${item.label}`}
+                      title={`Copy ${item.label}`}
+                      className="text-portal-muted hover:text-portal-text p-1 rounded hover:bg-portal-hover transition-colors cursor-pointer shrink-0"
+                    >
+                      {copiedKey === item.key ? (
+                        <Check className="w-3.5 h-3.5 text-portal-brand" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {hasValue ? (
+                  item.href ? (
+                    <a
+                      href={item.href}
+                      target={item.external ? "_blank" : undefined}
+                      rel={item.external ? "noopener noreferrer" : undefined}
+                      className="text-xs font-semibold text-portal-brand hover:underline break-all whitespace-pre-wrap leading-relaxed"
+                    >
+                      {item.value}
+                    </a>
+                  ) : (
+                    <p className="text-xs font-medium text-portal-text whitespace-pre-wrap break-words leading-relaxed">
+                      {item.value}
+                    </p>
+                  )
+                ) : (
+                  <p className="text-xs text-portal-muted italic">Not added yet</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Main Split: Support Form + Tickets on Right, Editorial Team on Left */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Editorial Team */}
+        <section className="lg:col-span-7 bg-portal-surface border border-portal-border rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-portal-border flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-portal-brand" />
+              <h2 className="text-sm font-bold text-portal-text">
+                {labels.teamTitle || "Editorial Board & Faculty"}
+              </h2>
+            </div>
+            {teamList.length > 0 && (
+              <span className="text-[11px] font-mono text-portal-muted bg-portal-inset border border-portal-border px-2 py-0.5 rounded-md tabular-nums">
+                {teamList.length} {teamList.length === 1 ? "member" : "members"}
+              </span>
+            )}
           </div>
 
-          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-5">
-            <div className="border-b border-portal-border pb-3">
-              <h4 className="text-xs font-bold text-portal-secondary uppercase tracking-widest">Inquiry Ticket Dispatch</h4>
-              <p className="text-xs text-portal-secondary mt-1 leading-normal">
-                Open a ticket directly to our database. Our editors will review and resolve technical or syllabus questions.
+          {teamList.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-portal-border">
+              {teamList.map((member, i) => (
+                <article
+                  key={`${member.name}-${i}`}
+                  className="bg-portal-surface p-4 sm:p-5 flex items-start gap-3.5 min-w-0"
+                >
+                  <TeamAvatar src={member.avatar} name={member.name} />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="text-sm font-bold text-portal-text leading-snug break-words">
+                        {member.name}
+                      </h3>
+                      {member.badge && (
+                        <span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-portal-brand/10 text-portal-brand border border-portal-brand/25">
+                          {member.badge}
+                        </span>
+                      )}
+                    </div>
+                    {member.role && (
+                      <p className="text-xs text-portal-brand font-medium leading-snug">
+                        {member.role}
+                      </p>
+                    )}
+                    {member.institution && (
+                      <p className="text-[11px] text-portal-muted flex items-start gap-1 leading-snug pt-0.5">
+                        <Building2 className="w-3 h-3 shrink-0 mt-0.5" />
+                        <span className="break-words">{member.institution}</span>
+                      </p>
+                    )}
+                    {member.specialty && (
+                      <p className="text-[11px] text-portal-secondary pt-1.5 border-t border-portal-border mt-2 leading-snug">
+                        <span className="text-portal-muted font-medium">Focus: </span>
+                        {member.specialty}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="p-10 text-center text-portal-muted">
+              <Users className="w-7 h-7 mx-auto mb-2 opacity-70" />
+              <p className="text-xs font-semibold text-portal-secondary">
+                No team members listed yet
+              </p>
+              <p className="text-[11px] text-portal-muted mt-1">
+                Editorial board members added in the admin panel will appear here.
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Support Ticket Form & Ticket History */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Open Support Ticket */}
+          <section className="bg-portal-surface border border-portal-border rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-portal-border">
+              <h2 className="text-sm font-bold text-portal-text flex items-center gap-2">
+                <Ticket className="w-4 h-4 text-portal-brand" />
+                <span>Contact Support</span>
+              </h2>
+              <p className="text-[11px] text-portal-muted mt-0.5">
+                Send a message directly to our editorial or technical team.
               </p>
             </div>
 
-            {successMessage && (
-              <div className="bg-portal-brand/10 border border-portal-brand/20 p-3.5 rounded-xl text-portal-brand text-xs flex items-start gap-2.5 leading-relaxed">
-                <CheckCircle2 className="w-4 h-4 text-portal-brand shrink-0 mt-0.5" />
-                <span>{successMessage}</span>
-              </div>
-            )}
+            <div className="p-5 space-y-4">
+              {successMessage && (
+                <div
+                  role="status"
+                  className="bg-portal-brand/10 border border-portal-brand/25 p-3 rounded-lg text-portal-brand text-xs flex items-start gap-2 leading-relaxed"
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{successMessage}</span>
+                </div>
+              )}
 
-            {errorMessage && (
-              <div className="bg-portal-danger/10 border border-portal-danger/20 p-3.5 rounded-xl text-portal-danger text-xs flex items-start gap-2.5 leading-relaxed">
-                <AlertCircle className="w-4 h-4 text-portal-danger shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="bg-portal-danger/10 border border-portal-danger/25 p-3 rounded-lg text-portal-danger text-xs flex items-start gap-2 leading-relaxed"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
 
-            <form onSubmit={handleTicketSubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-portal-secondary font-semibold mb-1">Your Name</label>
-                  <input 
-                    type="text" 
-                    value={ticketName} 
-                    onChange={(e) => setTicketName(e.target.value)}
-                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand"
-                    placeholder="Dr. Sunil Subedi"
+              <form onSubmit={handleTicketSubmit} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-portal-secondary">
+                      Your Name <span className="text-portal-danger">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={ticketName}
+                      onChange={e => setTicketName(e.target.value)}
+                      className={inputClass}
+                      placeholder="Full name"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-portal-secondary">
+                      Your Email <span className="text-portal-danger">*</span>
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      value={ticketEmail}
+                      onChange={e => setTicketEmail(e.target.value)}
+                      className={inputClass}
+                      placeholder={contactEmail || "you@example.com"}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-portal-secondary">
+                      Category
+                    </span>
+                    <select
+                      value={ticketCategory}
+                      onChange={e => setTicketCategory(e.target.value)}
+                      className={`${inputClass} cursor-pointer`}
+                    >
+                      <option value="General Inquiry">General Inquiry</option>
+                      <option value="Subscription Issue">Subscription & Activation</option>
+                      <option value="Technical Bug">Technical Issue</option>
+                      <option value="Question Correction">Question Correction</option>
+                      <option value="Partnership">Partnership</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold text-portal-secondary">
+                      Subject <span className="text-portal-danger">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={ticketSubject}
+                      onChange={e => setTicketSubject(e.target.value)}
+                      className={inputClass}
+                      placeholder="Brief topic"
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-portal-secondary">
+                    Message <span className="text-portal-danger">*</span>
+                  </span>
+                  <textarea
+                    rows={4}
+                    required
+                    value={ticketMessage}
+                    onChange={e => setTicketMessage(e.target.value)}
+                    className={`${inputClass} leading-relaxed resize-y`}
+                    placeholder="Describe your question or issue clearly..."
                   />
-                </div>
-                <div>
-                  <label className="block text-portal-secondary font-semibold mb-1">Your Email</label>
-                  <input 
-                    type="email" 
-                    value={ticketEmail} 
-                    onChange={(e) => setTicketEmail(e.target.value)}
-                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand"
-                    placeholder="you@PrepzaNepal.app"
-                  />
-                </div>
-              </div>
+                </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-portal-secondary font-semibold mb-1">Inquiry Topic Category</label>
-                  <select 
-                    value={ticketCategory} 
-                    onChange={(e) => setTicketCategory(e.target.value)}
-                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand cursor-pointer font-sans"
-                  >
-                    <option value="General Inquiry">General Inquiry</option>
-                    <option value="Subscription Issue">Subscription & Activation</option>
-                    <option value="Technical Bug">Technical & Server Issues</option>
-                    <option value="Question Correction">MCQ Correction Feedback</option>
-                    <option value="Partnership">Institutional Partnership</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-portal-secondary font-semibold mb-1">Subject</label>
-                  <input 
-                    type="text" 
-                    value={ticketSubject} 
-                    onChange={(e) => setTicketSubject(e.target.value)}
-                    className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand"
-                    placeholder="e.g., Subscription activation issue"
-                  />
-                </div>
-              </div>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full portal-primary-button font-semibold py-2.5 px-4 rounded-lg text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Sending…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Submit Support Ticket</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+          </section>
 
-              <div>
-                <label className="block text-portal-secondary font-semibold mb-1">Describe Your Message / Issue Detail</label>
-                <textarea 
-                  rows={4} 
-                  value={ticketMessage} 
-                  onChange={(e) => setTicketMessage(e.target.value)}
-                  className="w-full bg-portal-inset border border-portal-border rounded-lg p-2.5 text-portal-text focus:outline-none focus:border-portal-brand leading-relaxed"
-                  placeholder="Provide precise details here..."
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full portal-primary-button font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <span className="w-4 h-4 border-2 border-portal-border border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <>
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Secure Message Ticket</span>
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-
-          {/* MY TICKETS MONITOR SECTION */}
-          <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-portal-border pb-3">
-              <div>
-                <h4 className="text-xs font-bold text-portal-text flex items-center gap-2">
+          {/* My Logged Tickets */}
+          <section className="bg-portal-surface border border-portal-border rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-portal-border flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-portal-text flex items-center gap-2">
                   <Clock className="w-4 h-4 text-portal-brand" />
-                  <span>Your Logged Support Tickets</span>
-                </h4>
-                <p className="text-[10px] text-portal-muted mt-1 leading-normal">
-                  Durable server-synced tickets under your email.
-                </p>
+                  <span>Your Tickets</span>
+                  {tickets.length > 0 && (
+                    <span className="text-[10px] font-mono text-portal-muted bg-portal-inset border border-portal-border px-1.5 py-0.5 rounded-sm tabular-nums">
+                      {tickets.length}
+                    </span>
+                  )}
+                </h3>
               </div>
-              <button 
-                onClick={fetchTickets}
+              <button
+                type="button"
+                onClick={() => void fetchTickets()}
                 disabled={loadingTickets}
-                className="p-1.5 bg-portal-inset border border-portal-border rounded-lg hover:bg-portal-hover text-portal-secondary hover:text-portal-text transition-all cursor-pointer disabled:opacity-50"
-                title="Refresh Tickets"
+                aria-label="Refresh tickets"
+                title="Refresh tickets"
+                className="p-1.5 bg-portal-inset border border-portal-border rounded-md hover:bg-portal-hover text-portal-secondary hover:text-portal-text transition-colors cursor-pointer disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingTickets ? "animate-spin" : ""}`} />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${loadingTickets ? "animate-spin" : ""}`}
+                />
               </button>
             </div>
 
-            {loadingTickets && tickets.length === 0 ? (
-              <div className="text-center py-4 text-portal-muted text-xs">
-                Loading support database...
+            {ticketsError ? (
+              <div role="alert" className="p-5 text-center space-y-2">
+                <p className="text-xs text-portal-danger">{ticketsError}</p>
+                <button
+                  type="button"
+                  onClick={() => void fetchTickets()}
+                  className="text-xs font-semibold text-portal-brand hover:underline cursor-pointer"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : loadingTickets && tickets.length === 0 ? (
+              <div className="p-6 text-center text-portal-muted text-xs">
+                Loading your tickets…
               </div>
             ) : tickets.length === 0 ? (
-              <div className="text-center py-5 text-portal-muted text-xs italic">
-                No tickets opened yet. Submit the form above to log your first ticket.
+              <div className="p-6 text-center text-portal-muted text-xs">
+                No tickets submitted yet.
               </div>
             ) : (
-              <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-                {tickets.map((t) => (
-                  <div key={t.id} className="bg-portal-inset border border-portal-border p-3.5 rounded-xl space-y-1.5 text-xs">
-                    <div className="flex justify-between items-center">
-                      <span className="font-bold text-portal-secondary truncate max-w-[150px]">{t.subject}</span>
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${
-                        t.status === "open" ? "bg-portal-accent/10 text-portal-accent border border-portal-accent/20" : "bg-portal-brand/15 text-portal-brand border border-portal-brand/20"
-                      }`}>
+              <ul className="divide-y divide-portal-border max-h-72 overflow-y-auto">
+                {tickets.map(t => (
+                  <li key={t.id} className="p-4 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-portal-text leading-snug break-words min-w-0">
+                        {t.subject}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-sm text-[10px] font-semibold uppercase tracking-wider shrink-0 border ${
+                          t.status === "open"
+                            ? "bg-portal-accent/10 text-portal-accent border-portal-accent/25"
+                            : "bg-portal-brand/10 text-portal-brand border-portal-brand/25"
+                        }`}
+                      >
                         {t.status}
                       </span>
                     </div>
-                    <p className="text-[10px] text-portal-secondary line-clamp-2 leading-relaxed">{t.message}</p>
-                    <div className="flex justify-between items-center text-[9px] text-portal-muted pt-1.5 border-t border-portal-border">
-                      <span>Cat: {t.category}</span>
-                      <span>{new Date(t.createdAt).toLocaleDateString()}</span>
+                    <p className="text-[11px] text-portal-secondary line-clamp-2 leading-relaxed">
+                      {t.message}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-portal-muted pt-1">
+                      <span className="truncate">{t.category}</span>
+                      <span className="tabular-nums shrink-0">
+                        {formatTicketDate(t.createdAt)}
+                      </span>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </div>
-
+          </section>
         </div>
-
       </div>
-
     </div>
   );
 }

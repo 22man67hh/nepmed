@@ -15,16 +15,21 @@ class AdminMiddleware
      * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
-
     {
+        if (!Auth::check()) {
+            return response()->json([
+                'message' => 'Unauthenticated.',
+                'status' => false
+            ], 401);
+        }
 
-    if(!Auth::check() || Auth::user()->role != 'admin') {
+        if (Auth::user()->role !== 'admin') {
+            return response()->json([
+                'message' => 'You are not an admin',
+                'status' => false
+            ], 403);
+        }
 
-        return response()->json([
-            'message' => 'You are not an admin',
-            'status' => false
-        ],401);
-    }
         return $next($request);
     }
 }

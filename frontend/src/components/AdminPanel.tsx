@@ -2754,7 +2754,7 @@ export default function AdminPanel({
                         <span>🎓</span>
                         <span>{exam.name}</span>
                       </h4>
-                      <span className="text-[9px] bg-violet-500/10 text-violet-300 px-2 py-0.5 rounded-full font-bold">
+                      <span className="text-[9px] bg-violet-500/10 text-violet-300 px-2 py-0.5 rounded-sm font-bold">
                         {examSets.length} Sets total
                       </span>
                     </div>
@@ -3360,7 +3360,7 @@ export default function AdminPanel({
                       <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
                         <FolderOpen className="w-5 h-5 text-amber-400" />
                         <span>{selectedSubjectFolder} Folder Pool</span>
-                        <span className="bg-slate-850 border border-slate-750 text-slate-300 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
+                        <span className="bg-slate-850 border border-slate-750 text-slate-300 text-[10px] font-mono font-bold px-2 py-0.5 rounded-sm">
                           {independentQuestions.filter(q => q.subject === selectedSubjectFolder).length} Questions
                         </span>
                       </h3>
@@ -3831,7 +3831,7 @@ export default function AdminPanel({
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-violet-400" />
                 <span>Student Proposed MCQs Queue</span>
-                <span className="bg-slate-850 border border-slate-750 text-slate-300 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full">
+                <span className="bg-slate-850 border border-slate-750 text-slate-300 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-sm">
                   {userDraftQuestions.length} Pending
                 </span>
               </h3>

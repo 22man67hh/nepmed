@@ -14,6 +14,10 @@ class QuestionController extends Controller
     {
         $query = Question::with(['options', 'subject', 'topic', 'tags']);
 
+        if ($request->filled('id')) {
+            $query->whereKey($request->integer('id'));
+        }
+
         if ($request->has('subject_id')) {
             $query->where('subject_id', $request->input('subject_id'));
         }

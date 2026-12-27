@@ -4,6 +4,7 @@ import { defaultLandingNavigation, landingEditorKeys, readLandingContent } from 
 import { pageObject, readPageContent, type PageObject, type PageRecord, type PageValue } from "../../pageContent";
 import { normalizePageRoute, readPageNavigation, type PageNavigationItem } from "../../pageNavigation";
 import { LandingPageFields } from "./LandingPageFields";
+import { adminAuthHeaders } from "../../adminApi";
 import { fieldLabel, pageInputClass, PageContentFields, PageTextField } from "./PageContentFields";
 
 export interface PagesManagerProps {
@@ -59,7 +60,7 @@ export function PagesManagerTab({ pages, loading, error, reload, onPagesChange, 
     try {
       const response = await fetch(id === undefined ? "/api/pages" : `/api/pages/${id}`, {
         method: id === undefined ? "POST" : "PUT",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ title, slug, content })
       });
       const result = await response.json().catch(() => null);
@@ -85,7 +86,7 @@ export function PagesManagerTab({ pages, loading, error, reload, onPagesChange, 
     setActionError("");
     setMessage("");
     try {
-      const response = await fetch(`/api/pages/${page.id}`, { method: "DELETE", headers: { Accept: "application/json" } });
+      const response = await fetch(`/api/pages/${page.id}`, { method: "DELETE", headers: adminAuthHeaders() });
       if (!response.ok) throw new Error("Could not delete the page.");
       onPagesChange(current => current.filter(item => item.id !== page.id));
       setMessage(`Deleted ${page.title}.`);

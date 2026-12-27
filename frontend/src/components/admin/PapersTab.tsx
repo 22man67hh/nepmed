@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { FileText, Clock, Tag, Edit, Trash2, Plus } from "lucide-react";
 import type { Exam, QuestionSet } from "../../types";
+import { adminAuthHeaders } from "../../adminApi";
 
 interface PapersTabProps {
   allSets: QuestionSet[];
@@ -57,7 +58,8 @@ export const PapersTab: React.FC<PapersTabProps> = ({
       async () => {
         try {
           await fetch(`/api/question-sets/${setId}`, {
-            method: "DELETE"
+            method: "DELETE",
+            headers: adminAuthHeaders()
           });
         } catch (e) {
           console.error(e);

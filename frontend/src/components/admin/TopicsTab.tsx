@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { adminAuthHeaders } from "../../adminApi";
 import { Plus, AlertCircle, Edit3, Trash2, X, Search } from "lucide-react";
 
 interface TopicsTabProps {
@@ -65,7 +66,7 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
       if (editingTopic) {
         const res = await fetch(`/api/topics/${editingTopic.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: adminAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             name: topicForm.name,
             subject_id: topicForm.subject_id,
@@ -84,7 +85,7 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
       } else {
         const res = await fetch("/api/topics", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: adminAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             name: topicForm.name,
             subject_id: topicForm.subject_id,
@@ -126,7 +127,8 @@ export const TopicsTab: React.FC<TopicsTabProps> = ({
     if (window.confirm("Are you sure you want to delete this Topic from database?")) {
       try {
         const res = await fetch(`/api/topics/${id}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: adminAuthHeaders()
         });
         if (res.ok) {
           setMessage("Topic deleted successfully from database!");

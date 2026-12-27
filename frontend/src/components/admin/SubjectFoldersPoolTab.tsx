@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { FolderOpen, Folder, ChevronRight, PlusCircle, FileText, X, Save, HelpCircle, Edit3, Trash2, CheckCircle2, UploadCloud, Search, Filter, ArrowLeft, ArrowRight, RefreshCw } from "lucide-react";
 import { QuestionSet, Question, Exam } from "../../types";
 import RichTextEditor from "../RichTextEditor";
+import { adminAuthHeaders } from "../../adminApi";
 
 interface SubjectFoldersPoolTabProps {
   independentQuestions: Question[];
@@ -393,7 +394,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     try {
       const response = await fetch(`/api/questions/${activeEditIndependentId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           questionText: editIndQuestionText,
           explanation: editIndExplanation,
@@ -425,7 +426,8 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     if (window.confirm(`Are you sure you want to permanently delete Question #${id}?`)) {
       try {
         const response = await fetch(`/api/questions/${id}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: adminAuthHeaders()
         });
         if (response.ok) {
           setMessage(`Successfully deleted MCQ Question #${id}`);
@@ -470,7 +472,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
     try {
       const response = await fetch("/api/questions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
 
@@ -528,7 +530,7 @@ export const SubjectFoldersPoolTab: React.FC<SubjectFoldersPoolTabProps> = ({
 
       const response = await fetch("/api/questions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
 

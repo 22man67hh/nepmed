@@ -26,3 +26,7 @@ export default function ExamImage({ image, className, fallbackSrc, fallback = nu
     />
   );
 }
+
+export function ExamBackdrop({ image }: Pick<ExamImageProps, "image">) {
+  return <ExamImage image={image} className="exam-backdrop" />;
+}

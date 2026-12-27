@@ -20,23 +20,28 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { UserProfile, CMSContent } from "../types";
+import { resolveSettingAssetUrl, type SiteSettings } from "../siteSettings";
 
 interface LoginScreenProps {
   onLoginSuccess: (profile: UserProfile, preferredExam: string) => void;
   cmsContent: CMSContent;
   dbExams?: any[];
+  siteSettings?: SiteSettings | null;
 }
 
-export default function LoginScreen({ onLoginSuccess, cmsContent, dbExams = [] }: LoginScreenProps) {
+export default function LoginScreen({ onLoginSuccess, cmsContent, dbExams = [], siteSettings }: LoginScreenProps) {
+  const [logoError, setLogoError] = useState(false);
+  const siteLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  const brandName = siteSettings?.name?.trim() || cmsContent?.loginLabels?.brandName || cmsContent.brandName || "PrepzaNepal";
+  const brandSubtitle = siteSettings?.description?.trim() || cmsContent?.loginLabels?.brandSubtitle || "Nepal's Premier Medical MCQs & License Prep Engine";
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [preferredExam, setPreferredExam] = useState<string>(() => {
-    return (dbExams?.[0]?.id?.toString()) || cmsContent?.targetExams?.[0]?.id || "mec-ug";
-  });
+  const [selectedExam, setPreferredExam] = useState("");
+  const preferredExam = selectedExam || dbExams[0]?.id.toString() || cmsContent?.targetExams?.[0]?.id || "mec-ug";
   const [sex, setSex] = useState("Male");
   const [age, setAge] = useState("");
 
@@ -301,14 +306,23 @@ export default function LoginScreen({ onLoginSuccess, cmsContent, dbExams = [] }
         className="w-full max-w-md bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl relative z-10"
       >
         <div className="flex flex-col items-center mb-7">
-          <div className="w-14 h-14 bg-gradient-to-tr from-emerald-500 to-teal-400 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/20 mb-3.5 ring-4 ring-emerald-500/10">
-            <Stethoscope className="w-8 h-8 text-slate-950" />
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg shadow-emerald-500/20 mb-3.5 ring-4 ring-emerald-500/10 overflow-hidden ${siteLogoUrl && !logoError ? "bg-slate-950 border border-slate-700" : "bg-gradient-to-tr from-emerald-500 to-teal-400"}`}>
+            {siteLogoUrl && !logoError ? (
+              <img
+                src={siteLogoUrl}
+                alt={`${brandName} logo`}
+                className="w-full h-full object-contain p-1.5"
+                onError={() => setLogoError(true)}
+              />
+            ) : (
+              <Stethoscope className="w-8 h-8 text-slate-950" />
+            )}
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white font-sans">
-            {cmsContent?.loginLabels?.brandName || "PrepzaNepal"}
+            {brandName}
           </h1>
           <p className="text-slate-400 text-xs mt-1 text-center">
-            {cmsContent?.loginLabels?.brandSubtitle || "Nepal's Premier Medical MCQs & License Prep Engine"}
+            {brandSubtitle}
           </p>
         </div>
 
@@ -460,7 +474,7 @@ export default function LoginScreen({ onLoginSuccess, cmsContent, dbExams = [] }
                   </span>
                   <input
                     type="email"
-                    placeholder="you@PrepzaNepal.app"
+                    placeholder={siteSettings?.email?.trim() || "you@example.com"}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 pl-10 pr-4 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 text-xs transition-colors"
@@ -662,12 +676,12 @@ export default function LoginScreen({ onLoginSuccess, cmsContent, dbExams = [] }
               
               <h4 className="text-white font-bold font-sans">1. Acceptance of Terms</h4>
               <p>
-                By creating an account or accessing the PrepzaNepal Study Engine, you explicitly agree to bind yourself legally to these Terms and Conditions.
+                By creating an account or accessing {brandName}, you explicitly agree to bind yourself legally to these Terms and Conditions.
               </p>
 
               <h4 className="text-white font-bold font-sans">2. Educational Purposes and Disclaimers</h4>
               <p>
-                PrepzaNepal is strictly an educational support system designed to help medical students prepare for board examinations (MEC-UG, MEC-PG, NMCLE, and Loksewa).
+                {brandName} is strictly an educational support system designed to help medical students prepare for board examinations (MEC-UG, MEC-PG, NMCLE, and Loksewa).
               </p>
 
               <h4 className="text-white font-bold font-sans">3. Account Integrity & Verification</h4>

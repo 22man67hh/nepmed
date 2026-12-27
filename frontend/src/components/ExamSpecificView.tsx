@@ -1,3 +1,4 @@
+import { canOpenPaper } from "../studentPapers";
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -7,7 +8,6 @@ import React, { useState } from "react";
 import { 
   FileText, 
   HelpCircle, 
-  Sparkles, 
   Lock, 
   Unlock, 
   Calendar, 
@@ -21,7 +21,7 @@ import {
   MapPin
 } from "lucide-react";
 import { Exam, QuestionSet, UserProfile } from "../types";
-import ExamImage from "./ExamImage";
+import { ExamBackdrop } from "./ExamImage";
 
 interface ExamSpecificViewProps {
   targetExam: string;
@@ -195,8 +195,8 @@ export default function ExamSpecificView({
     <div className="portal-page space-y-6 text-portal-text">
       
       {/* Exam Page Header */}
-      <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-portal-brand/5 rounded-full blur-3xl translate-x-1/3 -translate-y-1/3" />
+      <div className="bg-portal-surface border border-portal-border p-6 relative isolate overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <ExamBackdrop image={examImage} />
         <div className="flex items-start gap-4 z-10">
           {onBack && (
             <button
@@ -209,14 +209,9 @@ export default function ExamSpecificView({
           )}
           <div>
             <h2 className="text-2xl sm:text-3xl font-black text-portal-text tracking-tight flex items-center gap-3">
-              <ExamImage
-                image={examImage}
-                className="size-10 shrink-0 rounded-lg object-cover"
-                fallback={<Sparkles className="w-7 h-7 text-portal-brand shrink-0" />}
-              />
               {headingText}
             </h2>
-            <p className="text-portal-muted text-sm max-w-2xl mt-2 leading-relaxed">
+            <p className="text-portal-secondary text-sm max-w-2xl pr-8 mt-2 leading-relaxed">
               {subheadingText}
             </p>
           </div>
@@ -327,13 +322,14 @@ export default function ExamSpecificView({
         {sortedSets.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sortedSets.map((set) => {
-              const isUnlocked = set.isFree === true || (set as any).is_free === true || (set as any).is_free === 1 || (set as any).is_free === "1" || hasActiveSub || userProfile.purchasedSetIds.includes(set.id);
+              const isUnlocked = canOpenPaper(set, userProfile);
               
               return (
                 <div 
                   key={set.id}
-                  className="bg-portal-surface border border-portal-border rounded-xl p-5 hover:border-portal-border transition-all flex flex-col justify-between"
+                  className="relative isolate overflow-hidden bg-portal-surface border border-portal-border p-5 flex flex-col justify-between"
                 >
+                  <ExamBackdrop image={examImage} />
                   <div>
                     {/* Top status headers */}
                     <div className="flex justify-between items-start gap-2 mb-3">
@@ -347,15 +343,15 @@ export default function ExamSpecificView({
                       </span>
 
                       {set.isFree ? (
-                        <span className="text-xs font-extrabold text-portal-brand bg-portal-brand/10 border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                        <span className="text-xs font-extrabold text-portal-brand bg-portal-surface border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
                           <Zap className="w-3 h-3 text-portal-brand" /> Free Set
                         </span>
                       ) : isUnlocked ? (
-                        <span className="text-xs font-extrabold text-portal-brand bg-portal-brand/10 border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                        <span className="text-xs font-extrabold text-portal-brand bg-portal-surface border border-portal-brand/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
                           <Unlock className="w-3 h-3" /> Unlocked
                         </span>
                       ) : (
-                        <span className="text-xs font-extrabold text-portal-accent bg-portal-accent/10 border border-portal-accent/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
+                        <span className="text-xs font-extrabold text-portal-accent bg-portal-surface border border-portal-accent/25 px-2 py-0.5 rounded uppercase flex items-center gap-1">
                           <Lock className="w-3 h-3" /> Locked
                         </span>
                       )}
@@ -367,7 +363,7 @@ export default function ExamSpecificView({
                     </h4>
 
                     {/* Stats */}
-                    <div className="flex items-center gap-x-4 mt-2 text-xs text-portal-muted">
+                    <div className="flex flex-wrap items-center gap-x-3 mt-2 text-xs text-portal-secondary">
                       <span>{set.questionCount ?? set.questions.length} Questions</span>
                       <span>•</span>
                       <span>{set.durationMinutes} Minutes</span>
@@ -444,7 +440,7 @@ export default function ExamSpecificView({
                                           <h4 className="text-base font-bold text-portal-text">{pkg.name}</h4>
 
                     {isPopular && (
-                      <div className="absolute -top-3 right-4 bg-portal-brand/10 text-portal-brand text-xs font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                      <div className="absolute -top-3 right-4 bg-portal-brand/10 text-portal-brand text-xs font-extrabold px-2.5 py-0.5 rounded-sm uppercase tracking-wider">
                         Most Popular
                       </div>
                     )}

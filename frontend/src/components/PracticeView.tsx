@@ -34,9 +34,9 @@ import {
   ALL_STANDARD_SUBJECTS,
   MEC_UG_SUBJECT_WEIGHTS,
   MEC_UG_TOPIC_WEIGHTS,
-  MEC_PG_SUBJECT_WEIGHTS,
-  SubjectItem
+  MEC_PG_SUBJECT_WEIGHTS
 } from "../subjectsData";
+import { ExamBackdrop } from "./ExamImage";
 import RichTextEditor from "./RichTextEditor";
 
 interface PracticeSubject {
@@ -170,7 +170,6 @@ export default function PracticeView({
       const matchedTopics = subjectId == null ? [] : dbTopics.filter(t => String(t.subject_id) === String(subjectId));
       return {
         subject: sub.name,
-        icon: sub.icon || "book-open",
         weight: syllabusWeight(sub, examKeys) ?? 0,
         topics: matchedTopics.map(t => ({
           name: t.name,
@@ -183,7 +182,7 @@ export default function PracticeView({
 
   const SUBJECTS_CLASSIFICATION_DYNAMIC = useMemo(() => {
     // Auto-discover unique categories from the DB subjects instead of hardcoding preclinical/clinical/short
-    const grouped: Record<string, SubjectItem[]> = {};
+    const grouped: Record<string, PracticeSubject[]> = {};
     
     matchingSubjects.forEach(sub => {
       // Default to "General" if no category is provided by DB
@@ -191,7 +190,7 @@ export default function PracticeView({
       if (!grouped[category]) {
         grouped[category] = [];
       }
-      grouped[category].push({ name: sub.name, icon: sub.icon || "book-open" });
+      grouped[category].push(sub);
     });
     
     return grouped;
@@ -927,15 +926,15 @@ export default function PracticeView({
   return (
     <div className="portal-page space-y-6" id="subject-wise-practice-container">
       {/* Premium Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-portal-surface border border-portal-border p-6 rounded-2xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-80 h-80 bg-portal-brand/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-portal-surface border border-portal-border p-6 relative isolate overflow-hidden">
+        <ExamBackdrop image={selectedExam?.image} />
         <div className="relative z-10 space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-portal-brand/10 border border-portal-brand/20 text-portal-brand text-[10px] font-bold uppercase tracking-wider">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-portal-brand/10 border border-portal-brand/20 text-portal-brand text-[10px] font-bold uppercase tracking-wider">
             <Sparkles className="w-3 h-3 text-portal-brand" /> Dynamic Question engine
           </div>
           <h1 className="text-2xl font-black text-portal-text tracking-tight">Subject Wise Practice</h1>
-          <p className="text-xs text-portal-muted max-w-lg leading-relaxed">
-            Practice specific chapters and branches. Filter by classification, search by serial ID, or write and submit your own customized clinical boards items!
+          <p className="text-xs text-portal-secondary max-w-lg leading-relaxed pr-12">
+            Choose a subject or chapter, then set your question count and practice mode.
           </p>
         </div>
 
@@ -1039,7 +1038,6 @@ export default function PracticeView({
                         }`}
                       >
                         <div className="flex items-center gap-1">
-                          <span>{cat.icon}</span>
                           <span>{cat.subject}</span>
                         </div>
                         <span className="text-[9px] px-1 py-0.5 rounded bg-portal-inset font-mono text-portal-brand">
@@ -1061,15 +1059,15 @@ export default function PracticeView({
                   return (
                     <div className="space-y-4">
                       {/* Active Subject Folder Status */}
-                      <div className="bg-portal-surface border border-portal-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="relative isolate overflow-hidden bg-portal-surface border border-portal-border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <ExamBackdrop image={selectedExam?.image} />
                         <div>
                           <span className="text-[9px] text-portal-brand font-extrabold tracking-wider uppercase block">
                             {isSharedPractice ? "Active Subject" : "MEC-UG Active Subject"}
                           </span>
                           <h3 className="text-sm font-black text-portal-text flex items-center gap-1.5 mt-0.5">
-                            <span>{currentCat.icon}</span>
                             <span>{currentCat.subject} Pool</span>
-                            <span className="text-[9px] bg-portal-brand/20 text-portal-brand px-2 py-0.5 rounded-full border border-portal-brand/30 font-extrabold font-mono ml-1.5">
+                            <span className="text-[9px] bg-portal-brand/20 text-portal-brand px-2 py-0.5 rounded-sm border border-portal-brand/30 font-extrabold font-mono ml-1.5">
                               {subjectWeight} Marks Weightage
                             </span>
                           </h3>
@@ -1154,7 +1152,7 @@ export default function PracticeView({
 
                 {/* Grid of subjects */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {(SUBJECTS_CLASSIFICATION_DYNAMIC[preclinicalTab] || []).map((subject: SubjectItem) => {
+                  {(SUBJECTS_CLASSIFICATION_DYNAMIC[preclinicalTab] || []).map(subject => {
                     const count = classifiedPool.subjectMap.get(subject.name)?.length || 0;
                     const isSelected = selectedSubject === subject.name;
                     const pgWeight = MEC_PG_SUBJECT_WEIGHTS_DYNAMIC[subject.name] || 0;
@@ -1163,24 +1161,20 @@ export default function PracticeView({
                       <button
                         key={subject.name}
                         onClick={() => handleSelectSubject(subject.name)}
-                        className={`relative p-4 rounded-xl text-left border transition-all cursor-pointer flex flex-col justify-between h-28 group ${
+                        className={`relative isolate overflow-hidden p-4 text-left border transition-colors cursor-pointer flex flex-col justify-between gap-3 min-h-28 group ${
                           isSelected
                             ? "bg-portal-brand/15 border-portal-brand text-portal-text ring-1 ring-portal-brand"
                             : "bg-portal-surface hover:bg-portal-hover border-portal-border text-portal-secondary"
                         }`}
                       >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="text-2xl filter drop-shadow group-hover:scale-110 transition-transform">
-                            {subject.icon}
+                        <ExamBackdrop image={selectedExam?.image} />
+                        <div className="flex flex-col items-start gap-1 font-mono">
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-portal-inset border border-portal-border text-portal-secondary">
+                            {count} MCQs
                           </span>
-                          <div className="flex flex-col items-end gap-1 font-mono">
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-portal-inset border border-portal-border text-portal-secondary">
-                              {count} MCQs
-                            </span>
-                            <span className="text-[8px] font-black text-portal-accent bg-portal-accent/10 border border-portal-accent/20 px-1 py-0.2 rounded">
-                              {pgWeight} Marks
-                            </span>
-                          </div>
+                          <span className="text-[8px] font-black text-portal-accent bg-portal-accent/10 border border-portal-accent/20 px-1 py-0.2 rounded">
+                            {pgWeight} Marks
+                          </span>
                         </div>
 
                         <div className="space-y-1">
@@ -1556,7 +1550,7 @@ export default function PracticeView({
                       </h4>
                       <p className="text-[10px] text-portal-muted mt-0.5">Parsed {bulkParsedQuestions.length} MCQs successfully. Ready for operations.</p>
                     </div>
-                    <span className="text-[10px] font-black bg-portal-brand/15 text-portal-brand border border-portal-brand/20 px-2.5 py-1 rounded-full font-mono">
+                    <span className="text-[10px] font-black bg-portal-brand/15 text-portal-brand border border-portal-brand/20 px-2.5 py-1 rounded-sm font-mono">
                       {bulkParsedQuestions.length} Questions Selected
                     </span>
                   </div>
@@ -1955,7 +1949,7 @@ export default function PracticeView({
           {searchResult && (
             <div className="bg-portal-inset border border-portal-border p-5 rounded-xl space-y-4 animate-fade-in">
               <div className="flex items-center justify-between border-b border-portal-border pb-2.5">
-                <span className="text-[10px] font-black bg-portal-brand/10 border border-portal-brand/20 px-2.5 py-1 rounded-full text-portal-brand font-mono">
+                <span className="text-[10px] font-black bg-portal-brand/10 border border-portal-brand/20 px-2.5 py-1 rounded-sm text-portal-brand font-mono">
                   ID: {searchResult.id}
                 </span>
                 <span className="text-[10px] text-portal-muted font-semibold font-mono">

@@ -55,11 +55,11 @@ export default function TestHistoryView({
 
   const avgCorrectPct = totalCompleted > 0
     ? Math.round(
-        (progressList.reduce((sum, p) => sum + (p.correctAnswersCount / p.totalQuestions), 0) / totalCompleted) * 100
+        (progressList.reduce((sum, p) => sum + (p.totalQuestions > 0 ? p.correctAnswersCount / p.totalQuestions : 0), 0) / totalCompleted) * 100
       )
     : 0;
 
-  const totalTimeSec = progressList.reduce((sum, p) => sum + p.timeSpentSeconds, 0);
+  const totalTimeSec = progressList.reduce((sum, p) => sum + (Number(p.timeSpentSeconds) || 0), 0);
   const totalTimeMin = Math.round(totalTimeSec / 60);
 
   const getExamLabel = (examType?: string) => {
@@ -186,7 +186,7 @@ export default function TestHistoryView({
               const savedSet = allSets.find(set => set.id === run.setId);
               const title = run.title || savedSet?.title ||
                 (run.setId.startsWith("subject-practice-") ? "Subject Practice" : "Deleted/Unknown Practice Set");
-              const scorePct = Math.round((run.correctAnswersCount / run.totalQuestions) * 100);
+              const scorePct = run.totalQuestions > 0 ? Math.round((run.correctAnswersCount / run.totalQuestions) * 100) : 0;
               const formattedDate = new Date(run.completedAt).toLocaleString("en-NP", {
                 month: "short",
                 day: "numeric",
@@ -262,10 +262,10 @@ export default function TestHistoryView({
                       <button
                         onClick={() => run.examAttemptId ? onReviewTimedExam(run.examAttemptId) : onSelectSet(run.setId)}
                         className="bg-portal-surface hover:bg-portal-hover text-portal-text font-semibold text-xs px-3.5 py-2 rounded-lg border border-portal-border flex items-center gap-1.5 transition-colors cursor-pointer"
-                        title="Review questions and explanations"
+                        title={run.examAttemptId ? "Review questions and explanations" : "Practice this paper again"}
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Review</span>
+                        <span>{run.examAttemptId ? "Review" : "Practice again"}</span>
                       </button>
                     )}
                   </div>

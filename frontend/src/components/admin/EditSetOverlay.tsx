@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { adminAuthHeaders } from "../../adminApi";
 import { 
   ChevronLeft, 
   Clock, 
@@ -17,7 +18,9 @@ import {
   X, 
   HelpCircle,
   FileSpreadsheet,
-  AlertCircle
+  AlertCircle,
+  RefreshCw,
+  Check
 } from "lucide-react";
 import { QuestionSet, Question } from "../../types";
 import RichTextEditor from "../RichTextEditor";
@@ -193,6 +196,22 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   // Inline Question Creation / Editing Form States
   const [isEditingQuestion, setIsEditingQuestion] = useState<Question | null>(null);
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
+  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
+  const [questionModalError, setQuestionModalError] = useState("");
+  const isQuestionModalOpen = Boolean(isCreatingQuestion || isEditingQuestion);
+
+  useEffect(() => {
+    if (!isQuestionModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isSavingQuestion) {
+        setIsEditingQuestion(null);
+        setIsCreatingQuestion(false);
+        setQuestionModalError("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isQuestionModalOpen, isSavingQuestion]);
   const [questionForm, setQuestionForm] = useState({
     id: "",
     questionText: "",
@@ -381,7 +400,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
       for (const question of parsed) {
         const res = await fetch("/api/question-import", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          headers: adminAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(toImportPayload(question))
         });
         const data = await res.json();
@@ -434,7 +453,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
       setMessage("Importing questions to the saved set…");
       const response = await fetch(`/api/question-sets/${activeEditSet.id}/import`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ questions: parsed.map(toImportPayload) })
       });
       const data = await response.json();
@@ -460,7 +479,11 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
   // Inline forms: Handle Save/Create Question in Pool
   const handleSaveQuestionForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!questionForm.questionText.trim()) return;
+    if (isSavingQuestion) return;
+    if (!questionForm.questionText.trim()) {
+      setQuestionModalError("Question stem is required.");
+      return;
+    }
 
     // Resolve subject and topic IDs based on names
     const subjectName = questionForm.subject || "Physics";
@@ -480,28 +503,30 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
     };
 
     try {
-      setMessage(`⏳ ${isEditingQuestion ? "Updating" : "Creating"} question...`);
+      setIsSavingQuestion(true);
+      setQuestionModalError("");
+      setMessage(`${isEditingQuestion ? "Updating" : "Creating"} question...`);
       let res: Response;
       
       // If we are editing and it has a numeric ID (DB ID)
       if (isEditingQuestion && !String(questionForm.id).startsWith("q-pool-") && !String(questionForm.id).startsWith("parsed-")) {
         res = await fetch(`/api/questions/${questionForm.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: adminAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload)
         });
       } else {
         // Creating a new question
         res = await fetch("/api/question-import", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: adminAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload)
         });
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       
-      if (res.ok && data.status) {
+      if (res.ok && data?.status) {
         const dbQ = data.question;
         const correctIndex = dbQ.options.findIndex((o: any) => o.is_correct || o.is_correct === 1 || o.is_correct === true);
         const finalQuestion: Question = {
@@ -544,19 +569,23 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
         // Reset Form
         setIsEditingQuestion(null);
         setIsCreatingQuestion(false);
+        setQuestionModalError("");
       } else {
-        alert(data.message || "Failed to save question");
+        setQuestionModalError(data?.message || `Failed to save question (${res.status}).`);
         setMessage("");
       }
     } catch (err) {
       console.error(err);
-      alert("Error saving question to database");
+      setQuestionModalError("Could not reach the server to save this question. Please try again.");
       setMessage("");
+    } finally {
+      setIsSavingQuestion(false);
     }
   };
 
   // Edit Button Click Action
   const handleOpenEditQuestion = (q: Question) => {
+    setQuestionModalError("");
     setIsEditingQuestion(q);
     setQuestionForm({
       id: q.id,
@@ -571,6 +600,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
 
   // Create Button Click Action
   const handleOpenCreateQuestion = () => {
+    setQuestionModalError("");
     setIsCreatingQuestion(true);
     setIsEditingQuestion(null);
     setQuestionForm({
@@ -630,7 +660,7 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
     try {
       const response = await fetch(isNewSet ? "/api/question-sets" : `/api/question-sets/${activeEditSet.id}`, {
         method: isNewSet ? "POST" : "PUT",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       const data = await response.json();
@@ -1139,101 +1169,94 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
 
       {/* Global Question Creator / Editor Modal Popup Overlay */}
       {(isCreatingQuestion || isEditingQuestion) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
-          <form 
-            onSubmit={handleSaveQuestionForm} 
-            className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4 text-slate-100 font-sans max-h-[90vh] overflow-y-auto m-2 sm:m-0"
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isSavingQuestion) {
+              setIsEditingQuestion(null);
+              setIsCreatingQuestion(false);
+              setQuestionModalError("");
+            }
+          }}
+        >
+          <form
+            onSubmit={handleSaveQuestionForm}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pool-question-modal-title"
+            className="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-xl shadow-2xl text-slate-100 font-sans max-h-[90vh] flex flex-col overflow-hidden"
           >
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                {isEditingQuestion ? `✏️ Edit Question (${questionForm.id})` : "➕ Create Question in Pool"}
-              </h3>
+            {/* Sticky Header */}
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-800 bg-slate-900 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="size-8 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-300 flex items-center justify-center shrink-0">
+                  {isEditingQuestion ? <Edit3 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 id="pool-question-modal-title" className="text-sm font-bold text-white leading-tight">
+                      {isEditingQuestion ? "Edit Question" : "Create Question in Pool"}
+                    </h3>
+                    {isEditingQuestion && questionForm.id && (
+                      <span className="text-[10px] font-mono text-slate-300 bg-slate-950 border border-slate-700 px-1.5 py-0.5 rounded">
+                        ID: {questionForm.id}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {isEditingQuestion
+                      ? "Changes update this question in the pool and current set."
+                      : "Saves to the global question bank and attaches to this set."}
+                  </p>
+                </div>
+              </div>
+
               <button
                 type="button"
+                disabled={isSavingQuestion}
                 onClick={() => {
                   setIsEditingQuestion(null);
                   setIsCreatingQuestion(false);
+                  setQuestionModalError("");
                 }}
-                className="text-slate-400 hover:text-white p-1.5 hover:bg-slate-800 rounded-lg cursor-pointer"
+                aria-label="Close modal"
+                className="text-slate-400 hover:text-white p-1.5 hover:bg-slate-800 rounded-lg cursor-pointer transition-colors disabled:opacity-40 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3.5 text-xs">
-              
-              {/* Question Text */}
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">Question Stem</label>
-                <textarea
-                  value={questionForm.questionText}
-                  onChange={(e) => setQuestionForm({ ...questionForm, questionText: e.target.value })}
-                  placeholder="Type MCQ question text..."
-                  className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-3 text-white focus:outline-none focus:border-violet-500 resize-none h-20"
-                  required
-                />
-              </div>
-
-              {/* Options */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {questionForm.options.map((opt, optIdx) => (
-                  <div key={optIdx} className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase">
-                      Option {String.fromCharCode(65 + optIdx)}
-                    </label>
-                    <input
-                      type="text"
-                      value={opt}
-                      onChange={(e) => {
-                        const updatedOpts = [...questionForm.options];
-                        updatedOpts[optIdx] = e.target.value;
-                        setQuestionForm({ ...questionForm, options: updatedOpts });
-                      }}
-                      placeholder={`Enter option ${String.fromCharCode(65 + optIdx)}`}
-                      className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-3 text-white focus:outline-none"
-                      required
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {/* Option Index & Explanation */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Correct Choice</label>
-                  <select
-                    value={questionForm.correctOptionIndex}
-                    onChange={(e) => setQuestionForm({ ...questionForm, correctOptionIndex: parseInt(e.target.value) })}
-                    className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-2 text-white focus:outline-none cursor-pointer font-sans"
-                  >
-                    <option value={0}>A</option>
-                    <option value={1}>B</option>
-                    <option value={2}>C</option>
-                    <option value={3}>D</option>
-                  </select>
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5 text-xs">
+              {questionModalError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-rose-300"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{questionModalError}</span>
                 </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Explanation</label>
-                  <RichTextEditor
-                    value={questionForm.explanation || ""}
-                    onChange={(val) => setQuestionForm({ ...questionForm, explanation: val })}
-                    placeholder="Enter detailed clinical rationale..."
-                  />
-                </div>
-              </div>
+              )}
 
               {/* Subject & Topic Tagging */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Subject Tag</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    Subject <span className="text-rose-400">*</span>
+                  </span>
                   <select
                     value={questionForm.subject}
-                    onChange={(e) => setQuestionForm({ ...questionForm, subject: e.target.value })}
-                    className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-2.5 text-white focus:outline-none cursor-pointer font-sans"
+                    onChange={(e) =>
+                      setQuestionForm({
+                        ...questionForm,
+                        subject: e.target.value,
+                        topic: ""
+                      })
+                    }
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg py-2.5 px-3 text-white text-xs focus:outline-none focus:border-violet-400 cursor-pointer transition-colors"
                     required
                   >
-                    <option value="">-- Choose Subject --</option>
+                    <option value="">Select subject…</option>
                     {dbSubjects && dbSubjects.length > 0 ? (
                       dbSubjects.map(sub => (
                         <option key={sub.id || sub.name} value={sub.name}>{sub.name}</option>
@@ -1242,46 +1265,166 @@ export const EditSetOverlay: React.FC<EditSetOverlayProps> = ({
                       <option value="" disabled>No subjects in database</option>
                     )}
                   </select>
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Topic Tag</label>
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    Topic
+                  </span>
                   <select
                     value={questionForm.topic}
                     onChange={(e) => setQuestionForm({ ...questionForm, topic: e.target.value })}
-                    className="w-full bg-slate-955 border border-slate-800 rounded-xl py-2 px-2 text-white focus:outline-none"
+                    disabled={!questionForm.subject}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg py-2.5 px-3 text-white text-xs focus:outline-none focus:border-violet-400 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <option value="">-- Choose Topic --</option>
+                    <option value="">
+                      {questionForm.subject ? "Select topic (optional)…" : "Select a subject first"}
+                    </option>
                     {(() => {
                       const subjectObj = dbSubjects?.find(s => s.name === questionForm.subject);
-                      if (!subjectObj || !dbTopics) return <option value="" disabled>Select a subject first</option>;
-                      const filteredTopics = dbTopics.filter(t => t.subject_id === (subjectObj.uuid || subjectObj.id));
+                      if (!subjectObj || !dbTopics) return null;
+                      const filteredTopics = dbTopics.filter(
+                        t => t.subject_id === (subjectObj.uuid || subjectObj.id)
+                      );
                       return Array.from(new Set(filteredTopics.map(t => t.name))).map(topicName => (
                         <option key={topicName} value={topicName as string}>{topicName as string}</option>
                       ));
                     })()}
                   </select>
+                </label>
+              </div>
+
+              {/* Question Stem */}
+              <label className="block space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-300">
+                  Question Stem <span className="text-rose-400">*</span>
+                </span>
+                <textarea
+                  value={questionForm.questionText}
+                  onChange={(e) => setQuestionForm({ ...questionForm, questionText: e.target.value })}
+                  placeholder="Write the clinical scenario or MCQ stem clearly…"
+                  rows={3}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg py-2.5 px-3 text-white text-xs leading-relaxed placeholder:text-slate-500 focus:outline-none focus:border-violet-400 resize-y min-h-[84px] transition-colors"
+                  required
+                />
+              </label>
+
+              {/* Answer Options with Integrated Correct Answer Selector */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    Answer Options <span className="text-rose-400">*</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Click a letter badge to mark the correct answer
+                  </span>
                 </div>
+
+                <div className="space-y-2">
+                  {questionForm.options.map((opt, optIdx) => {
+                    const letter = String.fromCharCode(65 + optIdx);
+                    const isCorrect = questionForm.correctOptionIndex === optIdx;
+                    return (
+                      <div
+                        key={optIdx}
+                        className={`flex items-center gap-2.5 p-2 rounded-lg border transition-colors ${
+                          isCorrect
+                            ? "border-emerald-500/50 bg-emerald-500/10"
+                            : "border-slate-800 bg-slate-950/70 focus-within:border-violet-500/60"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setQuestionForm({ ...questionForm, correctOptionIndex: optIdx })}
+                          aria-pressed={isCorrect}
+                          aria-label={`Mark Option ${letter} as correct answer`}
+                          title={`Mark Option ${letter} as correct`}
+                          className={`size-8 rounded-md border text-xs font-bold flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            isCorrect
+                              ? "bg-emerald-600 border-emerald-500 text-white"
+                              : "bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-300"
+                          }`}
+                        >
+                          {isCorrect ? <Check className="w-3.5 h-3.5" /> : letter}
+                        </button>
+
+                        <input
+                          type="text"
+                          value={opt}
+                          onChange={(e) => {
+                            const updatedOpts = [...questionForm.options];
+                            updatedOpts[optIdx] = e.target.value;
+                            setQuestionForm({ ...questionForm, options: updatedOpts });
+                          }}
+                          placeholder={`Option ${letter} text…`}
+                          className="flex-1 min-w-0 bg-transparent border-0 py-1.5 px-1 text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                          required
+                        />
+
+                        {isCorrect && (
+                          <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded shrink-0">
+                            Correct ({letter})
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Full-width Explanation Rich Text Editor */}
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-semibold text-slate-300">
+                  Reference Explanation
+                </span>
+                <RichTextEditor
+                  value={questionForm.explanation || ""}
+                  onChange={(val) => setQuestionForm({ ...questionForm, explanation: val })}
+                  placeholder="Enter detailed clinical rationale, references, or key takeaways…"
+                />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingQuestion(null);
-                  setIsCreatingQuestion(false);
-                }}
-                className="bg-slate-800 hover:bg-slate-755 text-slate-350 font-bold px-4 py-2 rounded-xl transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="admin-button-success font-bold px-5 py-2 rounded-xl transition-colors cursor-pointer shadow-lg shadow-emerald-600/10"
-              >
-                {isEditingQuestion ? "Apply Globally" : "Add to Pool & Set"}
-              </button>
+            {/* Sticky Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-800 bg-slate-900 shrink-0">
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  Correct answer:{" "}
+                  <strong className="text-emerald-300">
+                    Option {String.fromCharCode(65 + questionForm.correctOptionIndex)}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingQuestion}
+                  onClick={() => {
+                    setIsEditingQuestion(null);
+                    setIsCreatingQuestion(false);
+                    setQuestionModalError("");
+                  }}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingQuestion}
+                  className="admin-button-success text-xs font-bold px-4 py-2 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingQuestion ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving…</span>
+                    </>
+                  ) : (
+                    <span>{isEditingQuestion ? "Save Changes" : "Add to Pool & Set"}</span>
+                  )}
+                </button>
+              </div>
             </div>
           </form>
         </div>

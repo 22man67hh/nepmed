@@ -30,6 +30,9 @@ import {
 import Sidebar from "./components/Sidebar";
 import LoginScreen from "./components/LoginScreen";
 import LandingPage from "./components/LandingPage";
+import { examKey, resolveExam, canOpenPaper } from "./studentPapers";
+import { adminAuthHeaders } from "./adminApi";
+import { applyDocumentBranding, fetchSiteSettings, resolveSettingAssetUrl, type SiteSettings } from "./siteSettings";
 import DashboardView from "./components/DashboardView";
 import ExamSpecificView from "./components/ExamSpecificView";
 import PracticeSession from "./components/PracticeSession";
@@ -86,6 +89,29 @@ export default function App() {
   const attemptParam = new URLSearchParams(location.search).get("timedAttempt");
   const timedAttemptId = attemptParam && /^[1-9]\d*$/.test(attemptParam) ? attemptParam : undefined;
   const [baseCmsContent, setBaseCmsContent] = useState<CMSContent>(INITIAL_CMS_CONTENT);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [mobileLogoError, setMobileLogoError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSiteSettings(controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted && data) {
+          setSiteSettings(data);
+        }
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          console.error("Failed to load site settings:", err);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    applyDocumentBranding(siteSettings);
+    setMobileLogoError(false);
+  }, [siteSettings]);
   const [pages, setPages] = useState<PageRecord[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true);
   const [pagesError, setPagesError] = useState("");
@@ -123,6 +149,7 @@ export default function App() {
       ...baseCmsContent,
       ...landingOverrides,
       ...dashboardOverrides,
+      brandName: siteSettings?.name?.trim() || (dashboardOverrides.brandName as string) || (landingOverrides.brandName as string) || baseCmsContent.brandName,
       sidebarItems: sidebarItemsOverride ?? baseCmsContent.sidebarItems,
       dashboardLabels: {
         ...baseCmsContent.dashboardLabels,
@@ -130,7 +157,7 @@ export default function App() {
         ...pageObject(dashboardOverrides.dashboardLabels)
       }
     } as CMSContent;
-  }, [baseCmsContent, landingOverrides, pages]);
+  }, [baseCmsContent, landingOverrides, pages, siteSettings]);
 
   const hasCustomDashboardNav = useMemo(() => {
     const dashboardOverrides = pageObject(pages.find(page => page.slug === "user-dashboard")?.content);
@@ -243,14 +270,14 @@ export default function App() {
           const res = await fetch(`/api/question-sets?per_page=100&page=${page}`);
           const data = await res.json();
 
-          if (!data.status || !data.sets) break;
+          if (!res.ok || !data.status || !data.sets) throw new Error("Invalid paper response");
 
           const sets: any[] = data.sets.data || data.sets;
           const mapped: QuestionSet[] = sets.map((s: any) => {
             // Map exam_id → examType slug using loaded exams
             const exams = examsData || [];
-            const linkedExam = exams.find((e: any) => e.id === s.exam_id);
-            const examSlug = linkedExam?.slug || linkedExam?.code || String(s.exam_id || "mec-ug");
+            const linkedExam = exams.find((e: any) => String(e.id) === String(s.exam_id));
+            const examSlug = linkedExam ? examKey(linkedExam) : String(s.exam_id || "mec-ug");
 
             return {
               id: String(s.id),
@@ -283,6 +310,7 @@ export default function App() {
           setAllSets(allLoaded);
         }
       } catch (err) {
+        setPaperLoadFailed(true);
         console.error("Failed to load question sets from DB:", err);
       } finally {
         setAreSetsLoading(false);
@@ -360,14 +388,15 @@ export default function App() {
           setDbExams(data.exams);
           // Now load sets using exam data for proper slug mapping
           loadAllSets(data.exams);
-          // console.log(data.exams)
         } else {
-          loadAllSets([]);
+          setPaperLoadFailed(true);
+          setAreSetsLoading(false);
         }
       })
       .catch(err => {
         console.error("Failed to load exams:", err);
-        loadAllSets([]);
+        setPaperLoadFailed(true);
+        setAreSetsLoading(false);
       });
 
 
@@ -448,13 +477,13 @@ export default function App() {
               examDbId = existing.id;
               await fetch(`/api/exams/${existing.id}`, {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
+                headers: adminAuthHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify(payload)
               });
             } else {
               const createRes = await fetch("/api/exams", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: adminAuthHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify(payload)
               });
               const createData = await createRes.json();
@@ -522,13 +551,13 @@ export default function App() {
             if (existingSub) {
               await fetch(`/api/subjects/${existingSub.uuid || existingSub.id}`, {
                 method: "PUT",
-                headers: { "Content-Type": "application/json" },
+                headers: adminAuthHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify(payload)
               });
             } else {
               await fetch("/api/subjects", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: adminAuthHeaders({ "Content-Type": "application/json" }),
                 body: JSON.stringify(payload)
               });
             }
@@ -565,7 +594,7 @@ export default function App() {
     };
   });
 
-  const [targetExam, setTargetExam] = useState<string>(() => {
+  const [selectedExam, setTargetExam] = useState<string>(() => {
     const saved = localStorage.getItem("nepmed_target_exam");
     return saved || "mec-ug";
   });
@@ -640,13 +669,11 @@ export default function App() {
     }
   }, [showSettingsModal, userProfile]);
 
-  // Controls nested view inside practice screen: "list" to view sets, or "practice" if playing
-  const [examPageState, setExamPageState] = useState<"summary" | "browse">("summary");
-
   const [allSets, setAllSets] = useState<QuestionSet[]>(() => {
     // Start with empty — data is loaded from DB via API in useEffect below
     return [];
   });
+  const [paperLoadFailed, setPaperLoadFailed] = useState(false);
   const [areSetsLoading, setAreSetsLoading] = useState(true);
 
   const [progressList, setProgressList] = useState<UserProgress[]>([]);
@@ -755,6 +782,7 @@ export default function App() {
   const [activeTutorQuestion, setActiveTutorQuestion] = useState<Question | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [dbExams, setDbExams] = useState<Exam[]>([]);
+  const targetExam = resolveExam(selectedExam, dbExams);
   const [dbSubjects, setDbSubjects] = useState<any[]>([]);
   const [dbTopics, setDbTopics] = useState<any[]>([]);
   const [dbPackages, setDbPackages] = useState<any[]>([]);
@@ -983,7 +1011,6 @@ export default function App() {
       setTargetExam(preferredExam);
     }
     navigate("/dashboard");
-    setExamPageState("browse"); // Show specific page in dashboard at first
   };
 
   const handleLogout = async () => {
@@ -1218,6 +1245,7 @@ export default function App() {
           userProfile={userProfile} 
           cmsContent={cmsContent}
           dbTeams={dbTeams}
+          siteSettings={siteSettings}
         />
       );
     }
@@ -1318,8 +1346,9 @@ export default function App() {
     }
 
     const activeSet = allSets.find(set => set.id === activeSetId);
+    const lockedSet = activeSet && !canOpenPaper(activeSet, userProfile) ? activeSet : null;
     if ((activeScreen === "set_practice" || activeScreen === "dashboard" || activeScreen === "history")
-      && (activeSet || timedAttemptId)) {
+      && ((activeSet && !lockedSet) || timedAttemptId)) {
       return (
         <PracticeSession
           key={activeSet ? `set-${activeSet.id}` : `timed-${timedAttemptId}`}
@@ -1347,49 +1376,38 @@ export default function App() {
       );
     }
 
-    if (activeScreen === "set_practice") {
+    if (activeScreen === "set_practice" || lockedSet) {
       return (
-        <ExamSpecificView 
-          targetExam={targetExam}
-          allSets={allSets}
+        <ExamSpecificView
+          targetExam={lockedSet?.examType ?? targetExam}
+          allSets={lockedSet ? [lockedSet] : allSets}
           userProfile={userProfile}
           onUnlockSet={handleUnlockSet}
           onSubscribe={handleSubscribe}
           onSelectSet={setActiveSetId}
-          onBack={() => navigate("/dashboard")}
+          onBack={() => lockedSet ? setActiveSetId(null) : navigate("/dashboard")}
           cmsContent={cmsContent}
           dbExams={dbExams}
         />
       );
     }
 
-    if (examPageState === "browse") {
-      return (
-        <ExamSpecificView 
-          targetExam={targetExam}
-          allSets={allSets}
-          userProfile={userProfile}
-          onUnlockSet={handleUnlockSet}
-          onSubscribe={handleSubscribe}
-          onSelectSet={(setId) => {
-            navigate("/set_practice");
-            setActiveSetId(setId);
-          }}
-          onBack={() => setExamPageState("summary")}
-          cmsContent={cmsContent}
-        />
-      );
-    }
-
     // Default dashboard layout
     return (
-      <DashboardView 
+      <DashboardView
+        key={targetExam}
+        userProfile={userProfile}
+        loading={areSetsLoading}
+        historyLoading={historyLoading}
+        paperLoadFailed={paperLoadFailed}
+        historyError={historyError}
+        onRetryHistory={refreshHistory}
+        onReviewTimedExam={id => navigate({ pathname: location.pathname, search: `?timedAttempt=${id}` })}
         targetExam={targetExam}
         progressList={progressList}
         allSets={allSets}
         onSelectExamPage={() => {
           navigate("/set_practice");
-          setExamPageState("browse");
         }}
         onSelectSet={(setId) => {
           navigate("/set_practice");
@@ -1398,6 +1416,10 @@ export default function App() {
         onSelectSubjectPractice={() => {
           navigate("/practice");
         }}
+        onViewHistory={() => {
+          navigate("/history");
+        }}
+        userName={userProfile.name}
         cmsContent={cmsContent}
         dbExams={dbExams}
       />
@@ -1413,16 +1435,12 @@ export default function App() {
       setUserProfile(profile);
     };
     return (
-      <AdminLoginScreen onLoginSuccess={handleAdminLoginSuccess} />
+      <AdminLoginScreen onLoginSuccess={handleAdminLoginSuccess} siteSettings={siteSettings} />
     );
   }
 
   if (isAdminPath) {
-    const isAdmin = userProfile.isLoggedIn && (
-      userProfile.role === "admin" || 
-      userProfile.email?.toLowerCase().includes("admin") || 
-      userProfile.name?.toLowerCase().includes("admin")
-    );
+    const isAdmin = userProfile.isLoggedIn && userProfile.role === "admin";
     if (!isAdmin) {
       navigate("/admin/login");
       return (
@@ -1451,6 +1469,8 @@ export default function App() {
         dbTopics={dbTopics}
         theme={theme}
         setTheme={setTheme}
+        siteSettings={siteSettings}
+        onSettingsSaved={setSiteSettings}
       />
     );
   }
@@ -1458,7 +1478,7 @@ export default function App() {
   // If user is not logged in, show LandingPage or LoginScreen
   if (!userProfile.isLoggedIn) {
     if (showLogin) {
-      return <LoginScreen onLoginSuccess={handleLoginSuccess} cmsContent={cmsContent} dbExams={dbExams} />;
+      return <LoginScreen onLoginSuccess={handleLoginSuccess} cmsContent={cmsContent} dbExams={dbExams} siteSettings={siteSettings} />;
     }
     return (
       <LandingPage 
@@ -1472,6 +1492,7 @@ export default function App() {
         dbTeams={dbTeams}
         dbSubjects={dbSubjects}
         allSets={allSets}
+        siteSettings={siteSettings}
         onLoginClick={() => setShowLogin(true)}
         onSignUpClick={() => setShowLogin(true)}
         darkMode={theme === "dark"}
@@ -1498,18 +1519,15 @@ export default function App() {
         setActiveScreen={(scr) => {
           navigate("/" + scr);
           setActiveSetId(null);
-          setExamPageState("summary");
         }}
         onNavigateRoute={(route) => {
           const normalized = route.startsWith("/") ? route : `/${route}`;
           navigate(normalized);
           setActiveSetId(null);
-          setExamPageState("summary");
         }}
         targetExam={targetExam}
         setTargetExam={(exam) => {
           setTargetExam(exam);
-          setExamPageState("browse");
           setActiveSetId(null);
         }}
         onLogout={handleLogout}
@@ -1519,6 +1537,7 @@ export default function App() {
         cmsContent={cmsContent}
         dbExams={dbExams}
         pages={pages}
+        siteSettings={siteSettings}
       />
 
       {/* Main Content Pane */}
@@ -1536,30 +1555,20 @@ export default function App() {
             >
               <Menu className="w-5.5 h-5.5" />
             </button>
-            <div className="lg:hidden flex items-center gap-1.5">
-              <Stethoscope className="w-4.5 h-4.5 text-portal-brand" />
-              <span className="font-extrabold text-portal-text text-sm tracking-tight">{cmsContent.brandName}</span>
+            <div className="lg:hidden flex items-center gap-1.5 min-w-0">
+              {resolveSettingAssetUrl(siteSettings?.logo) && !mobileLogoError ? (
+                <img
+                  src={resolveSettingAssetUrl(siteSettings?.logo) || ""}
+                  alt={`${cmsContent.brandName} logo`}
+                  className="size-5 object-contain rounded-sm shrink-0"
+                  onError={() => setMobileLogoError(true)}
+                />
+              ) : (
+                <Stethoscope className="w-4.5 h-4.5 text-portal-brand shrink-0" />
+              )}
+              <span className="font-extrabold text-portal-text text-sm tracking-tight truncate">{cmsContent.brandName}</span>
             </div>
             
-            {/* Navigation buttons: Dash/Stats switcher (Desktop only) */}
-            <div className="hidden lg:flex items-center gap-2.5">
-              {examPageState === "browse" && !activeSetId && activeScreen === "dashboard" && (
-                <button
-                  onClick={() => setExamPageState("summary")}
-                  className="text-portal-muted hover:text-portal-text font-semibold text-xs bg-portal-inset hover:bg-portal-hover px-3 py-1.5 rounded-lg border border-portal-border transition-colors cursor-pointer"
-                >
-                  Stats Dashboard
-                </button>
-              )}
-              {examPageState === "summary" && !activeSetId && activeScreen === "dashboard" && (
-                <button
-                  onClick={() => setExamPageState("browse")}
-                  className="bg-portal-brand/10 hover:bg-portal-brand/15 text-portal-brand font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer border border-portal-brand/25"
-                >
-                  Enter Practice Arena
-                </button>
-              )}
-            </div>
           </div>
 
           {/* Center Section: Responsive Search Bar */}
@@ -1612,7 +1621,6 @@ export default function App() {
                             setTargetExam(set.examType);
                             setActiveSetId(set.id);
                             navigate("/dashboard");
-                            setExamPageState("browse");
                             setSearchQuery("");
                             setShowSearchResults(false);
                           }}
@@ -1830,7 +1838,7 @@ export default function App() {
           {/* Elegant small copyright reserve centered footer */}
           <footer className="mt-12 pt-6 border-t border-portal-border text-center pb-4">
             <p className="text-xs text-portal-muted font-sans tracking-wide">
-              © 2026 PrepzaNepal Study Engine. All rights reserved.
+              © {new Date().getFullYear()} {cmsContent.brandName}. All rights reserved.
             </p>
           </footer>
         </div>

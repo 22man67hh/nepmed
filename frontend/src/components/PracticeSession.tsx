@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Question, QuestionSet, BookmarkedQuestion } from "../types";
 import { useTimedExam } from "../hooks/useTimedExam";
+import QuestionNavigatorSlider from "./QuestionNavigatorSlider";
 
 interface PracticeSessionProps {
   set?: QuestionSet;
@@ -134,6 +135,7 @@ export default function PracticeSession({
   const [backClickCount, setBackClickCount] = useState(0);
   const [backToastVisible, setBackToastVisible] = useState(false);
   const [activeResultTab, setActiveResultTab] = useState<"summary" | "review">("summary");
+  const [reviewActiveIdx, setReviewActiveIdx] = useState(0);
 
   // State-based custom confirmation modal to avoid iframe/sandbox browser blocking of window.confirm
   const [confirmModal, setConfirmModal] = useState<{
@@ -217,6 +219,7 @@ export default function PracticeSession({
   };
 
   const handleNavigateToReviewQuestion = (idx: number) => {
+    setReviewActiveIdx(idx);
     setActiveResultTab("review");
     setTimeout(() => {
       const elem = document.getElementById(`result-q-${idx}`);
@@ -319,6 +322,7 @@ export default function PracticeSession({
     setHasSubmitted(false);
     setIsTimeUp(false);
     setActiveResultTab("summary");
+    setReviewActiveIdx(0);
     timeSpentRef.current = 0;
   };
 
@@ -695,7 +699,33 @@ export default function PracticeSession({
               </div>
             </div>
 
-            {/* Questions Navigator Grid inside Score Summary Tab */}
+            {/* Questions Navigator inside Score Summary Tab */}
+            {isSubjectPractice ? (
+              <div className="md:col-span-3 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                  <p className="text-xs text-portal-muted">
+                    Click or slide to any question to reveal its answer and detailed medical reference explanation.
+                  </p>
+                  <button
+                    onClick={() => setActiveResultTab("review")}
+                    className="bg-portal-brand/10 hover:bg-portal-brand/20 text-portal-brand border border-portal-brand/30 text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0"
+                  >
+                    <span>Review All Explanations</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <QuestionNavigatorSlider
+                  questions={localQuestions}
+                  selectedAnswers={selectedAnswers}
+                  currentIdx={reviewActiveIdx}
+                  onSelect={handleNavigateToReviewQuestion}
+                  sessionMode={sessionMode}
+                  hasSubmitted={true}
+                  title="Questions Navigator"
+                  highlightCurrent={false}
+                />
+              </div>
+            ) : (
             <div className="bg-portal-surface border border-portal-border p-6 rounded-2xl md:col-span-3 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-portal-border pb-3">
                 <div>
@@ -759,12 +789,31 @@ export default function PracticeSession({
                 </div>
               </div>
             </div>
+            )}
           </div>
         ) : (
           /* Review Explanations Tab content */
           <div className="space-y-6">
             
-            {/* Questions Navigator Grid inside Results Tab */}
+            {/* Questions Navigator inside Results Tab */}
+            {isSubjectPractice ? (
+              <QuestionNavigatorSlider
+                questions={localQuestions}
+                selectedAnswers={selectedAnswers}
+                currentIdx={reviewActiveIdx}
+                onSelect={(idx) => {
+                  setReviewActiveIdx(idx);
+                  const elem = document.getElementById(`result-q-${idx}`);
+                  if (elem) {
+                    elem.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }
+                }}
+                sessionMode={sessionMode}
+                hasSubmitted={true}
+                title="Questions Navigator"
+                subtitle="• Select to scroll to solution"
+              />
+            ) : (
             <div className="bg-portal-surface border border-portal-border p-5 rounded-2xl space-y-4">
               <h4 className="font-bold text-portal-text text-sm flex items-center gap-2">
                 🧭 Questions Navigator (Click to Scroll to Solution)
@@ -819,6 +868,7 @@ export default function PracticeSession({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Scrollable Solved Set List */}
             <div className="space-y-6">
@@ -1029,10 +1079,10 @@ export default function PracticeSession({
 
   // Active Session View
   return (
-    <div className="portal-page text-portal-text grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className={`portal-page text-portal-text ${isSubjectPractice ? "space-y-4" : "grid grid-cols-1 lg:grid-cols-3 gap-6"}`}>
       
       {/* Question Engine Area */}
-      <div className="lg:col-span-2 space-y-4">
+      <div className={isSubjectPractice ? "space-y-4" : "lg:col-span-2 space-y-4"}>
         
         {/* Session header */}
         <div className="bg-portal-surface border border-portal-border p-4 rounded-xl flex flex-col gap-2 shadow-lg">
@@ -1094,6 +1144,19 @@ export default function PracticeSession({
               ? "Time is up. Retrieving your result…" : "Answers are saved as you select them.")}
           </p>
         )}
+
+        {/* Top Horizontal Question Navigator Slider for Subject-Wise Practice */}
+        {isSubjectPractice && (
+          <QuestionNavigatorSlider
+            questions={localQuestions}
+            selectedAnswers={selectedAnswers}
+            currentIdx={currentIdx}
+            onSelect={setCurrentIdx}
+            sessionMode={sessionMode}
+            hasSubmitted={hasSubmitted}
+          />
+        )}
+
         {/* Current Question Block Card */}
         <div className="bg-portal-surface border border-portal-border rounded-xl p-6 shadow-xl relative overflow-hidden">
           {/* Question Meta Row */}
@@ -1283,7 +1346,8 @@ export default function PracticeSession({
         )}
       </div>
 
-      {/* Right Column: Question Numbers Navigator Panel */}
+      {/* Right Column: Question Numbers Navigator Panel (kept for non-subject-practice sets) */}
+      {!isSubjectPractice && (
       <div className="space-y-4">
         
         {/* Results summary window if Timed Mode has been submitted */}
@@ -1387,6 +1451,7 @@ export default function PracticeSession({
         </div>
 
       </div>
+      )}
 
       {/* Custom Confirmation Modal */}
       {confirmModal && confirmModal.isOpen && (

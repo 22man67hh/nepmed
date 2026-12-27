@@ -2,12 +2,17 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Lock, Mail, ArrowRight, ShieldCheck, AlertCircle, Stethoscope } from "lucide-react";
 import { UserProfile } from "../types";
+import { resolveSettingAssetUrl, type SiteSettings } from "../siteSettings";
 
 interface AdminLoginScreenProps {
   onLoginSuccess: (profile: UserProfile) => void;
+  siteSettings?: SiteSettings | null;
 }
 
-export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenProps) {
+export default function AdminLoginScreen({ onLoginSuccess, siteSettings }: AdminLoginScreenProps) {
+  const [logoError, setLogoError] = useState(false);
+  const siteLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  const siteName = siteSettings?.name?.trim() || "PrepzaNepal";
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -36,7 +41,7 @@ export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenPro
       if (data.status || data.success) {
         const user = data.user;
         const role = user?.role || data.role;
-        const isAdmin = role === "admin" || email.toLowerCase().includes("admin");
+        const isAdmin = role === "admin" && user?.id != null;
 
         if (!isAdmin) {
           setError("Access Denied: Only administrators can access the console.");
@@ -48,6 +53,7 @@ export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenPro
         }
 
         const profile: UserProfile = {
+          id: String(user.id),
           email: user?.email || email.toLowerCase(),
           name: user?.name || "Administrator",
           avatarUrl: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(email)}`,
@@ -81,12 +87,21 @@ export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenPro
         
         {/* Lock Banner */}
         <div className="flex flex-col items-center text-center">
-          <div className="w-14 h-14 bg-gradient-to-tr from-violet-600 to-indigo-500 rounded-2xl flex items-center justify-center shadow-lg shadow-violet-500/25 mb-4 ring-4 ring-violet-500/10">
-            <Lock className="w-7 h-7 text-white" />
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg shadow-violet-500/25 mb-4 ring-4 ring-violet-500/10 overflow-hidden ${siteLogoUrl && !logoError ? "bg-slate-950 border border-slate-700" : "bg-gradient-to-tr from-violet-600 to-indigo-500"}`}>
+            {siteLogoUrl && !logoError ? (
+              <img
+                src={siteLogoUrl}
+                alt={`${siteName} logo`}
+                className="w-full h-full object-contain p-1.5"
+                onError={() => setLogoError(true)}
+              />
+            ) : (
+              <Lock className="w-7 h-7 text-white" />
+            )}
           </div>
           <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-            <Stethoscope className="w-5 h-5 text-violet-400" />
-            <span>NepMed MCQ Portal</span>
+            {!(siteLogoUrl && !logoError) && <Stethoscope className="w-5 h-5 text-violet-400" />}
+            <span>{siteName}</span>
           </h1>
           <p className="text-[10px] uppercase tracking-widest text-violet-400 font-extrabold mt-1">
             Administration Console
@@ -164,7 +179,7 @@ export default function AdminLoginScreen({ onLoginSuccess }: AdminLoginScreenPro
         </form>
 
         <div className="pt-2 text-center text-[10px] text-slate-500 font-sans">
-          <p>© {new Date().getFullYear()} PrepzaNepal Editorial Board. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} {siteName}. All rights reserved.</p>
         </div>
       </div>
     </div>

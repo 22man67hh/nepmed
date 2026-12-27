@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { adminAuthHeaders } from "../../adminApi";
 import { Plus, Edit2, Trash2, Save, X, User, Search } from "lucide-react";
 
 export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
@@ -50,6 +51,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
     try {
       const res = await fetch(url, {
         method: "POST", // Laravel accepts POST for FormData, uses _method=PUT
+        headers: adminAuthHeaders(),
         body: formData
       });
       if (res.ok) {
@@ -66,7 +68,7 @@ export const TeamsTab: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => {
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this team member?")) return;
     try {
-      await fetch(`/api/teams/${id}`, { method: "DELETE" });
+      await fetch(`/api/teams/${id}`, { method: "DELETE", headers: adminAuthHeaders() });
       fetchTeams();
     } catch (e) {
       console.error(e);

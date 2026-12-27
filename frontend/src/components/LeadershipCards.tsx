@@ -325,7 +325,7 @@ export const LeadershipCards: React.FC<LeadershipCardsProps> = ({
               {/* GOLDEN FOUNDER BADGE */}
               <div
                 id="golden-founder-badge"
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full border shadow-sm ring-1 ${
+                className={`inline-flex items-center gap-1 px-3 py-1 rounded-sm border shadow-sm ring-1 ${
                   isDark
                     ? "bg-gradient-to-r from-amber-500/25 via-yellow-400/15 to-amber-500/25 text-amber-300 border-amber-400/40 ring-amber-300/10"
                     : "bg-amber-50 text-amber-700 border-amber-200 ring-amber-100"
@@ -451,7 +451,7 @@ export const LeadershipCards: React.FC<LeadershipCardsProps> = ({
                   {/* Top Bar with Badge & Edit */}
                   <div className="flex justify-between items-start mb-4">
                     <span
-                      className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border shadow-sm ${
+                      className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-sm border shadow-sm ${
                         accentColor === "emerald"
                           ? isDark ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : "bg-emerald-100 text-emerald-800 border-emerald-300"
                           : isDark ? "bg-cyan-500/15 text-cyan-400 border-cyan-500/30" : "bg-cyan-100 text-cyan-800 border-cyan-300"

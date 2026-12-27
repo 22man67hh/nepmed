@@ -200,7 +200,7 @@ export default function SubscriptionView({
         <div className="max-w-3xl relative z-10 space-y-4">
           <div 
             id="subscription-banner-badge"
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold text-portal-brand bg-portal-brand/10"
+            className="inline-flex items-center gap-2 px-3 py-1 rounded-sm text-xs font-semibold text-portal-brand bg-portal-brand/10"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Go Premium</span>
@@ -272,7 +272,7 @@ export default function SubscriptionView({
                       : "border-portal-border hover:border-portal-control"
                   }`}
                 >
-                  <span className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-portal-inset text-portal-text border border-portal-border">
+                  <span className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-sm bg-portal-inset text-portal-text border border-portal-border">
                     {plan.duration ? `${plan.duration} Days` : "Unlimited"}
                   </span>
                   
@@ -287,7 +287,7 @@ export default function SubscriptionView({
                       <span className="text-lg font-extrabold text-portal-text">NPR {plan.price}</span>
                     </div>
                     {userProfile.activePackages?.some((ap: any) => ap.id === plan.id) ? (
-                      <span className="text-[10px] font-bold uppercase bg-portal-brand/10 text-portal-brand px-3 py-1 rounded-full">
+                      <span className="text-[10px] font-bold uppercase bg-portal-brand/10 text-portal-brand px-3 py-1 rounded-sm">
                         Subscribed
                       </span>
                     ) : (

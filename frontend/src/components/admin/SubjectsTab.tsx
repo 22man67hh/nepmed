@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { adminAuthHeaders } from "../../adminApi";
 import { Plus, AlertCircle, Edit3, Trash2, X, Search, Filter, RefreshCw } from "lucide-react";
 import type { Exam } from "../../types";
 
@@ -144,7 +145,8 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
     if (window.confirm("Are you sure you want to delete this Subject from database?")) {
       try {
         const res = await fetch(`/api/subjects/${uuid}`, {
-          method: "DELETE"
+          method: "DELETE",
+          headers: adminAuthHeaders()
         });
         if (res.ok) {
           setMessage("Subject deleted successfully from database!");
@@ -197,7 +199,7 @@ export const SubjectsTab: React.FC<SubjectsTabProps> = ({
     try {
       const res = await fetch("/api/topics/bulk", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           subject_id: subjectUuid,
           topics: localTopics.map(t => ({

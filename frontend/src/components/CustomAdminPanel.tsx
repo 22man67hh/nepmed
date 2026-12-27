@@ -53,8 +53,12 @@ import { generateQuestionIdForSubject, retagAllQuestions } from "../subjectsData
 import RichTextEditor from "./RichTextEditor";
 import { PagesManagerTab, type PagesManagerProps } from "./admin/PagesManagerTab";
 import { TeamsTab } from "./admin/TeamsTab";
+import { SettingsTab } from "./admin/SettingsTab";
+import { resolveSettingAssetUrl, type SiteSettings } from "../siteSettings";
 
 // Modular Subcomponents Imports
+import { AdminNavigation, AdminSearch, navigation } from "./admin/AdminNavigation";
+import { AdminDirectory } from "./admin/AdminDirectory";
 import { DashboardTab } from "./admin/DashboardTab";
 import { ExamsTab } from "./admin/ExamsTab";
 import { ForumCategoriesTab } from "./admin/ForumCategoriesTab";
@@ -88,6 +92,8 @@ interface CustomAdminPanelProps {
   dbTopics?: any[];
   theme?: "dark" | "light";
   setTheme?: (theme: "dark" | "light") => void;
+  siteSettings?: SiteSettings | null;
+  onSettingsSaved?: (settings: SiteSettings) => void;
 }
 
 // Global Helper to parse CSV
@@ -334,8 +340,13 @@ export default function CustomAdminPanel({
   dbSubjects: dbSubjectsProp = [],
   dbTopics: dbTopicsProp = [],
   theme = "dark",
-  setTheme
+  setTheme,
+  siteSettings,
+  onSettingsSaved
 }: CustomAdminPanelProps) {
+  const [logoError, setLogoError] = useState(false);
+  const adminLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  useEffect(() => { setLogoError(false); }, [adminLogoUrl]);
   // Detailed set editor screen
   const [activeEditSet, setActiveEditSet] = useState<QuestionSet | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -382,32 +393,24 @@ export default function CustomAdminPanel({
 
 
   // Navigation Panel State linked to URL routes
-  const getActiveTabFromPath = (): any => {
-    const path = location.pathname;
-    if (path.startsWith("/admin/mcq-editor") || path === "/admin/papers") return "papers";
-    if (path === "/admin/forum-categories") return "forum-categories";
-    if (path === "/admin/subjects") return "subjects";
-    if (path === "/admin/topics") return "topics";
-    if (path === "/admin/exams") return "exams";
-    if (path === "/admin/questions") return "questions";
-    if (path === "/admin/global-questions") return "global-questions";
-    if (path === "/admin/review") return "review";
-    if (path === "/admin/reports") return "reports";
-    if (path === "/admin/cms") return "cms";
-    if (path === "/admin/packages") return "packages";
-    if (path === "/admin/teams") return "teams";
-    return "dashboard";
-  };
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const segment = location.pathname.split("/")[2];
+  const current = navigation.flatMap(group => [...group.items]).find(([id]) =>
+    id === (segment === "mcq-editor" ? "papers" : segment)
+  ) ?? navigation[0].items[0];
+  const adminTab = current[0];
+  const mainRef = React.useRef<HTMLElement>(null);
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
 
-  const adminTab = getActiveTabFromPath();
-
-  const setAdminTab = (tab: "dashboard" | "papers" | "reports" | "questions" | "review" | "cms" | "exams" | "subjects" | "topics" | "packages" | string) => {
+  const setAdminTab = (tab: string) => {
     const targetPath = tab === "papers" ? "/admin/mcq-editor" : `/admin/${tab}`;
     navigate(targetPath);
   };
 
-  // Mobile responsiveness drawer
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
 
   // Live Database Synchronized States
   const [dbSubjects, setDbSubjects] = useState<any[]>(dbSubjectsProp);
@@ -460,6 +463,7 @@ export default function CustomAdminPanel({
   const [cmsButtonStyles, setCmsButtonStyles] = useState<any[]>([]);
 
   // Reports States
+  const [reportCount, setReportCount] = useState<number>();
   const [reports, setReports] = useState<any[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
 
@@ -562,6 +566,7 @@ export default function CustomAdminPanel({
       if (response.ok) {
         const data = await response.json();
         setReports(data);
+        setReportCount(data.length);
       }
     } catch (e) {
       console.error("Error loading user reports:", e);
@@ -571,7 +576,8 @@ export default function CustomAdminPanel({
   };
 
   useEffect(() => {
-    if (adminTab === "reports") {
+    if (adminTab === "reports" || adminTab === "dashboard") {
+      setReportCount(undefined);
       fetchReports();
     }
   }, [adminTab]);
@@ -1015,7 +1021,7 @@ export default function CustomAdminPanel({
     if (!csvModalTarget) return;
 
     try {
-      const defaultSubject = csvModalTarget.type === "subject" ? csvModalTarget.subjectName : (activeEditSet?.subject || "Physics");
+      const defaultSubject = csvModalTarget.type === "subject" ? csvModalTarget.subjectName : (activeEditSet?.questions[0]?.subject || "Physics");
       const defaultTopic = "General";
       const targetExamType = activeEditSet?.examType || "mec-ug";
 
@@ -1657,7 +1663,7 @@ export default function CustomAdminPanel({
 
 
   return (
-    <div className="admin-panel h-screen bg-slate-950 text-slate-100 flex font-sans w-full relative overflow-hidden">
+    <div className="admin-panel h-dvh bg-slate-950 text-slate-100 flex font-sans w-full relative overflow-hidden">
 
       {/* Mobile Menu Backdrop */}
       {isMobileMenuOpen && (
@@ -1667,245 +1673,32 @@ export default function CustomAdminPanel({
         />
       )}
 
-      {/* 🚀 SIDEBAR NAVIGATION */}
-      <aside className={`fixed md:relative inset-y-0 left-0 z-40 bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between shrink-0 transform transition-all duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        } ${isSidebarCollapsed ? "md:w-20 md:p-2 md:overflow-hidden md:border-r-0" : "md:w-64"}`}>
-        <div className="space-y-7">
-          <div className="flex items-center justify-between gap-3">
-            <div className={`flex items-center gap-3 ${isSidebarCollapsed ? "justify-center" : ""}`}>
-              <div className="w-10 h-10 bg-gradient-to-tr from-violet-500 to-indigo-400 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/10 animate-pulse">
-                <GraduationCap className="w-6 h-6 text-slate-950 animate-none" />
-              </div>
-
-              {/* Hide this div when collapsed */}
-              {!isSidebarCollapsed && (
-                <div>
-                  <h2 className="font-bold text-sm text-white uppercase tracking-wider">{cmsBrandName || "PrepzaNepal"}</h2>
-                  <span className="text-[10px] text-violet-400 font-semibold tracking-widest uppercase">Admin Panel</span>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="md:hidden text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      <aside onKeyDown={event => { if (event.key === "Escape") setIsMobileMenuOpen(false); }} className={`fixed md:relative inset-y-0 left-0 z-40 bg-[#0f172a] text-[#f8fafc] border-r border-[#243248] flex flex-col shrink-0 transition-transform w-60 ${isMobileMenuOpen ? "translate-x-0" : "invisible md:visible -translate-x-full md:translate-x-0"} ${isSidebarCollapsed ? "md:w-16" : ""}`}>
+        <div className="h-16 flex shrink-0 items-center gap-3 px-4 border-b border-[#253349]">
+          {adminLogoUrl && !logoError ? (
+            <img src={adminLogoUrl} alt="" className="size-8 object-contain" onError={() => setLogoError(true)} />
+          ) : <GraduationCap className="size-7 shrink-0 text-teal-300" />}
+          <div className={`min-w-0 flex-1 ${isSidebarCollapsed ? "md:hidden" : ""}`}>
+            <h2 className="font-bold text-sm truncate">{siteSettings?.name?.trim() || cmsBrandName || "PrepzaNepal"}</h2>
+            <span className="block text-xs text-[#99abc1]">Administration</span>
           </div>
-
-          <nav className="space-y-1">
-            <button
-              type="button"
-              onClick={() => { setAdminTab("dashboard"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "dashboard"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Sliders className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>
-                Dashboard Home
-              </span>            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("exams"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "exams"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <GraduationCap className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Target Board Exams</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("subjects"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "subjects"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <BookOpen className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Subjects Directory</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("forum-categories"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "forum-categories"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <MessageSquare className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Forum Categories</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("topics"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "topics"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Tag className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Topics Directory</span>
-            </button>
-            <button
-              onClick={() => { setAdminTab("packages"); if (window.innerWidth < 768) setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "packages"
-                  ? "admin-button-success shadow-lg shadow-emerald-500/20"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/80"
-                }`}
-            >
-              <Package className="w-4 h-4" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Premium Packages</span>
-            </button>
-            <button
-              onClick={() => { setAdminTab("teams"); if (window.innerWidth < 768) setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "teams"
-                  ? "admin-button-success shadow-lg shadow-emerald-500/20"
-                  : "text-slate-400 hover:text-white hover:bg-slate-800/80"
-                }`}
-            >
-              <Users className="w-4 h-4" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Teams Directory</span>
-            </button>
-
-            <button
-              onClick={() => { setAdminTab("papers"); if (window.innerWidth < 768) setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "papers"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <FileSpreadsheet className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>MCQ Papers Editor</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("questions"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "questions"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <BookOpen className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Subject Folders Pool</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("global-questions"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "global-questions"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Database className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Global Database</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("review"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "review"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Sparkles className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Review Proposed Queue</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("reports"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "reports"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Flag className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>User Flagged Issues</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setAdminTab("cms"); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${adminTab === "cms"
-                ? "bg-violet-500/15 text-violet-400 border-l-4 border-violet-500"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/40"
-                }`}
-            >
-              <Settings className="w-4 h-4 text-violet-400 shrink-0" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Pages</span>
-            </button>
-          </nav>
+          <button className="md:hidden p-1" aria-label="Close menu" onClick={() => setIsMobileMenuOpen(false)}><X size={18}/></button>
         </div>
-
-        <div className="border-t border-slate-800/60 pt-4 space-y-3 shrink-0">
-          {onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-350 font-bold py-2 px-3.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-800"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className={`${isSidebarCollapsed ? "hidden md:hidden" : "block"}`}>Sign Out</span>
-            </button>
-          )}
-
-          <div className={`${isSidebarCollapsed ? "hidden md:hidden" : "text-[10px] text-slate-500 text-center"} `}  >
-            <p>© 2026 Premium Admin Room.</p>
-            <p className="mt-0.5">Status: Standalone Admin Workspace</p>
-          </div>
+        <div className="flex-1 overflow-y-auto">
+          <AdminNavigation current={adminTab} collapsed={isSidebarCollapsed} select={tab => { setAdminTab(tab); setIsMobileMenuOpen(false); }} />
         </div>
+        {onLogout && <button onClick={onLogout} title="Sign out" className={`flex items-center gap-3 px-6 py-4 border-t border-[#253349] text-[13px] hover:bg-white/5 ${isSidebarCollapsed ? "md:px-0 md:justify-center" : ""}`}>
+          <LogOut size={16}/><span className={isSidebarCollapsed ? "md:hidden" : ""}>Sign out</span>
+        </button>}
       </aside>
 
-      {/* 🚀 MAIN CONTENT CONTAINER */}
-      <main className="flex-1 flex flex-col min-w-0 bg-slate-950 relative overflow-y-auto">
-
-        {/* Floating Header */}
-        <header className="h-16 border-b border-slate-800/80 px-4 md:px-8 flex justify-between items-center bg-slate-900/30 backdrop-blur-sm shrink-0">
-          <div className="flex items-center gap-3">
-            {/* Desktop Sidebar Collapse Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className="hidden md:flex p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-              title={isSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen(true)}
-              className="md:hidden p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <h2 className="text-xs md:text-sm font-bold text-slate-300 uppercase tracking-wider truncate max-w-[150px] md:max-w-none">
-              {adminTab === "dashboard" && "🏠 Dashboard Overview"}
-              {adminTab === "papers" && "📁 MCQ Papers Editor"}
-              {adminTab === "questions" && "📂 Subject Folders Pool"}
-              {adminTab === "review" && "🚀 Review Proposed Queue"}
-              {adminTab === "reports" && "🚩 Flagged Issues"}
-              {adminTab === "exams" && "🎓 Target Board Exams"}
-              {adminTab === "forum-categories" && "Forum Categories"}
-              {adminTab === "subjects" && "📚 Subjects Directory"}
-              {adminTab === "topics" && "🏷️ Topics Directory"}
-              {adminTab === "cms" && "⚙️ Pages & Dynamic Config"}
-              {adminTab === "packages" && "💎 Premium Packages"}
-              {adminTab === "teams" && "👥 Teams Directory"}
-            </h2>
-          </div>
-
+      <main ref={mainRef} className="flex-1 flex flex-col min-w-0 bg-portal-canvas text-portal-text relative overflow-y-auto">
+        <header className="h-16 border-b border-portal-border px-4 md:px-7 flex gap-3 items-center bg-portal-surface shrink-0 sticky top-0 z-20">
+          <button onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)} className="hidden md:flex text-portal-muted p-1"
+            title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}><Menu size={19}/></button>
+          <button aria-label="Open menu" aria-expanded={isMobileMenuOpen} className="md:hidden text-portal-muted p-1" onClick={() => setIsMobileMenuOpen(true)}><Menu size={19}/></button>
+          <h2 className="hidden sm:block font-semibold text-sm mr-auto">{current[1]}</h2>
+          <AdminSearch key={location.key}/>
           <div className="flex items-center gap-4 text-xs font-sans">
             {/* Theme Toggle Button */}
             {setTheme && (
@@ -1923,7 +1716,7 @@ export default function CustomAdminPanel({
           </div>
         </header>
 
-        <div className="pt-2 px-4 pb-4 md:pt-4 md:px-8 md:pb-8 flex-1">
+        <div className="p-4 md:p-7 flex-1 min-w-0">
           {message && (
             <div className="mb-6 p-4 bg-violet-500/15 border border-violet-500/30 text-violet-400 font-semibold text-xs rounded-xl animate-pulse flex items-center gap-2">
               <Info className="w-4 h-4" />
@@ -1932,15 +1725,17 @@ export default function CustomAdminPanel({
           )}
 
           {/* Conditional Tabs Rendering */}
-          {adminTab === "dashboard" && (
+          {(adminTab === "dashboard" || adminTab === "analytics") && (
             <DashboardTab
-              allSets={allSets}
-              independentQuestions={independentQuestions}
-              userDraftQuestions={userDraftQuestions}
-              dbExams={dbExams}
-              setAdminTab={setAdminTab}
+              key={adminTab}
+              drafts={userDraftQuestions.length}
+              reports={reportCount}
+              analytics={adminTab === "analytics"}
               handleRetagDatabase={handleRetagDatabase}
             />
+          )}
+          {(adminTab === "students" || adminTab === "transactions") && (
+            <AdminDirectory key={location.key} section={adminTab} />
           )}
 
           {adminTab === "exams" && (
@@ -2038,7 +1833,7 @@ export default function CustomAdminPanel({
           )}
 
           {adminTab === "global-questions" && (
-            <GlobalQuestionsTab dbSubjects={dbSubjects} dbTopics={dbTopics} />
+            <GlobalQuestionsTab key={location.key} dbSubjects={dbSubjects} dbTopics={dbTopics} />
           )}
 
           {adminTab === "review" && (
@@ -2063,6 +1858,10 @@ export default function CustomAdminPanel({
 
           {adminTab === "cms" && (
             <PagesManagerTab {...pageSettings} />
+          )}
+
+          {adminTab === "settings" && (
+            <SettingsTab onSettingsSaved={onSettingsSaved} />
           )}
         </div>
       </main>

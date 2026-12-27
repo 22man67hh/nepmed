@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search, Filter, ArrowLeft, ArrowRight, BookOpen, Tag, Plus, Edit2, Trash2, X, Save } from "lucide-react";
 import { Question } from "../../types";
 import RichTextEditor from "../RichTextEditor";
+import { adminAuthHeaders } from "../../adminApi";
 
 interface GlobalQuestionsTabProps {
   dbSubjects: any[];
@@ -12,6 +14,8 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const [params, setParams] = useSearchParams();
+  const questionId = params.get("id");
   // Filters
   const [search, setSearch] = useState("");
   const [subjectId, setSubjectId] = useState("");
@@ -23,7 +27,7 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
   const [totalItems, setTotalItems] = useState(0);
 
   // Form State
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(params.get("create") === "1");
   const [isSaving, setIsSaving] = useState(false);
   const [formTagInput, setFormTagInput] = useState("");
   const [questionForm, setQuestionForm] = useState<Question>({
@@ -60,6 +64,7 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
     setLoading(true);
     try {
       let url = `/api/questions?page=${currentPage}&per_page=15`;
+      if (questionId) url += `&id=${encodeURIComponent(questionId)}`;
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (subjectId) url += `&subject_id=${subjectId}`;
       if (topicId) url += `&topic_id=${topicId}`;
@@ -124,7 +129,7 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
   const handleDelete = async (id: string) => {
     if (!window.confirm("Are you sure you want to permanently delete this question?")) return;
     try {
-      const res = await fetch(`/api/questions/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/questions/${id}`, { method: "DELETE", headers: adminAuthHeaders() });
       if (res.ok) {
         setQuestions(questions.filter(q => q.id !== id));
         setTotalItems(prev => prev - 1);
@@ -156,7 +161,7 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
       const isEdit = !!questionForm.id;
       const res = await fetch(isEdit ? `/api/questions/${questionForm.id}` : "/api/question-import", {
         method: isEdit ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: adminAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       const data = await res.json();
@@ -192,6 +197,7 @@ export const GlobalQuestionsTab: React.FC<GlobalQuestionsTabProps> = ({ dbSubjec
           </button>
         </div>
         
+        {questionId && <button onClick={() => setParams({})} className="text-portal-brand text-left text-sm">Question #{questionId} · Show all questions</button>}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />

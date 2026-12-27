@@ -67,11 +67,15 @@
   --color-info-500: #0284c7;
   --color-info-600: #0369a1;
 
-  /* Radii */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* Radii - crisp, restrained hierarchy */
+  --radius: 2px;
+  --radius-xs: 1px;
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
   --radius-full: 9999px;
 }
 
@@ -91,7 +95,7 @@
   --color-portal-scrim: rgb(2 6 23 / 60%);
 }
 
-.student-portal {
+:is(.student-portal, .admin-panel) {
   color-scheme: dark;
   --portal-canvas: #090d16;
   --portal-surface: #0f172a;
@@ -107,7 +111,7 @@
   --portal-danger: #fda4af;
 }
 
-.light .student-portal {
+.light :is(.student-portal, .admin-panel) {
   color-scheme: light;
   --portal-canvas: #f6f8fb;
   --portal-surface: #ffffff;
@@ -129,6 +133,58 @@
 
 @utility portal-page {
   @apply w-full min-w-0 p-4 lg:px-5 lg:py-6;
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.question-slider-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  border: 1px solid var(--portal-border);
+  outline: none;
+}
+
+.question-slider-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--portal-brand);
+  border: 2px solid var(--portal-surface);
+  box-shadow: 0 1px 4px rgb(2 6 23 / 35%);
+  transition: transform 0.15s ease;
+}
+
+.question-slider-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.question-slider-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--portal-brand);
+  border: 2px solid var(--portal-surface);
+  box-shadow: 0 1px 4px rgb(2 6 23 / 35%);
+  transition: transform 0.15s ease;
+}
+
+.question-slider-range::-moz-range-thumb:hover {
+  transform: scale(1.18);
+}
+
+.question-slider-range:focus-visible {
+  outline: 2px solid var(--portal-brand);
+  outline-offset: 4px;
 }
 
 /* Base styling & typography */
@@ -277,7 +333,7 @@ input[type="range"] {
 
 /* Filled actions keep their foreground when the surrounding theme changes. */
 @utility admin-button-primary {
-  @apply bg-violet-600 text-white enabled:hover:bg-violet-700 enabled:active:bg-violet-800;
+  @apply bg-brand-700 text-white enabled:hover:bg-brand-800 enabled:active:bg-brand-900;
 }
 
 @utility admin-button-success {
@@ -415,7 +471,7 @@ input[type="range"] {
   align-items: center;
   gap: 0.5rem;
   border: 1px solid var(--landing-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-xl);
   background: var(--landing-card);
   padding: 0.625rem 0.875rem;
   text-align: left;
@@ -455,3 +511,40 @@ input[type="range"] {
 .landing-signup-band {
   background: radial-gradient(ellipse at 90% 0%, #14665e, transparent 57%), linear-gradient(120deg, #101f32, #0c3e3b);
 }
+
+/* Keep the reading edge clear in both portal themes. */
+.exam-backdrop {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 55%;
+  max-width: 22rem;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 43%;
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(to right, transparent, #0003 42%, #000a),
+              linear-gradient(to bottom, #000 25%, #0003);
+  mask-composite: intersect;
+}
+
+.admin-panel button:enabled { cursor: pointer; }
+.admin-panel :focus-visible { outline: 2px solid var(--portal-brand); outline-offset: 2px; }
+.admin-card {
+  min-width: 0;
+  background: var(--portal-surface);
+  border: 1px solid var(--portal-border);
+  border-radius: 2px;
+}
+.admin-card h2 { font-size: 15px; font-weight: 600; }
+.admin-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 2px;
+}
+.admin-action:hover { filter: brightness(.95); }

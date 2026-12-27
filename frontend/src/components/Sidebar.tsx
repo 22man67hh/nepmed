@@ -30,6 +30,7 @@ import {
 import { UserProfile, CMSContent, Exam } from "../types";
 import { fetchPages, pageObject, type PageRecord } from "../pageContent";
 import ExamImage from "./ExamImage";
+import { resolveSettingAssetUrl, type SiteSettings } from "../siteSettings";
 
 type PortalScreen =
   | "dashboard"
@@ -62,6 +63,7 @@ interface SidebarProps {
   pages?: PageRecord[];
   currentPath?: string;
   onNavigateRoute?: (route: string) => void;
+  siteSettings?: SiteSettings | null;
 }
 
 export default function Sidebar({
@@ -78,8 +80,13 @@ export default function Sidebar({
   dbExams: dbExamsProp = [],
   pages: pagesProp,
   currentPath,
-  onNavigateRoute
+  onNavigateRoute,
+  siteSettings
 }: SidebarProps) {
+  const [logoError, setLogoError] = React.useState(false);
+  const siteLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  const brandName = siteSettings?.name?.trim() || cmsContent.brandName;
+  React.useEffect(() => { setLogoError(false); }, [siteLogoUrl]);
   const [dbExams, setDbExams] = React.useState<Exam[]>(dbExamsProp);
   const [fetchedPages, setFetchedPages] = React.useState<PageRecord[]>([]);
   const examImage = dbExams.find(exam => (exam.slug || exam.code) === targetExam || String(exam.id) === targetExam)?.image;
@@ -123,7 +130,7 @@ export default function Sidebar({
   const examOptions = React.useMemo(() => {
     if (dbExams.length > 0) {
       return dbExams.map(exam => ({
-        value: exam.slug || exam.id,
+        value: exam.slug || exam.code || String(exam.id),
         label: exam.name
       }));
     }
@@ -211,12 +218,21 @@ export default function Sidebar({
           {/* Logo with Close button for mobile inside the panel */}
           <div className="flex items-center justify-between mb-8 px-2">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-brand-700 text-[#fff] rounded-xl flex items-center justify-center shadow-sm">
-                <Stethoscope className="w-6 h-6" />
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shadow-sm overflow-hidden shrink-0 ${siteLogoUrl && !logoError ? "bg-portal-surface border border-portal-border" : "bg-brand-700 text-[#fff]"}`}>
+                {siteLogoUrl && !logoError ? (
+                  <img
+                    src={siteLogoUrl}
+                    alt={`${brandName} logo`}
+                    className="w-full h-full object-contain p-1"
+                    onError={() => setLogoError(true)}
+                  />
+                ) : (
+                  <Stethoscope className="w-6 h-6" />
+                )}
               </div>
-              <div>
-                <h2 className="font-bold text-portal-text tracking-tight text-lg leading-tight">
-                  {cmsContent.brandName}
+              <div className="min-w-0">
+                <h2 className="font-bold text-portal-text tracking-tight text-lg leading-tight truncate">
+                  {brandName}
                 </h2>
                 <span className="text-portal-muted text-xs font-medium">Study Engine</span>
               </div>
@@ -278,17 +294,17 @@ export default function Sidebar({
                     ["dashboard", "set_practice", "practice", "bookmarks", "history", "leaderboard", "forum", "subscription", "refer_earn", "about"].includes(k)
                   ) || id;
                   switch (key) {
-                    case "dashboard": return <LayoutDashboard className="size-5 shrink-0" />;
-                    case "set_practice": return <BookOpen className="size-5 shrink-0 text-portal-brand" />;
-                    case "practice": return <Dumbbell className="size-5 shrink-0 text-portal-brand" />;
-                    case "bookmarks": return <Bookmark className="size-5 shrink-0" />;
-                    case "history": return <History className="size-5 shrink-0" />;
-                    case "leaderboard": return <Trophy className="size-5 shrink-0 text-portal-accent" />;
-                    case "forum": return <MessageSquare className="size-5 shrink-0 text-portal-secondary" />;
-                    case "subscription": return <CreditCard className="size-5 shrink-0 text-portal-accent" />;
-                    case "refer_earn": return <Gift className="size-5 shrink-0 text-portal-secondary" />;
-                    case "about": return <Info className="size-5 shrink-0 text-portal-brand" />;
-                    default: return <FileText className="size-5 shrink-0 text-portal-secondary" />;
+                    case "dashboard": return <LayoutDashboard className="size-4.5 shrink-0" />;
+                    case "set_practice": return <BookOpen className="size-4.5 shrink-0" />;
+                    case "practice": return <Dumbbell className="size-4.5 shrink-0" />;
+                    case "bookmarks": return <Bookmark className="size-4.5 shrink-0" />;
+                    case "history": return <History className="size-4.5 shrink-0" />;
+                    case "leaderboard": return <Trophy className="size-4.5 shrink-0" />;
+                    case "forum": return <MessageSquare className="size-4.5 shrink-0" />;
+                    case "subscription": return <CreditCard className="size-4.5 shrink-0" />;
+                    case "refer_earn": return <Gift className="size-4.5 shrink-0" />;
+                    case "about": return <Info className="size-4.5 shrink-0" />;
+                    default: return <FileText className="size-4.5 shrink-0" />;
                   }
                 };
 
@@ -318,7 +334,7 @@ export default function Sidebar({
                       <ExternalLink className="size-3.5 shrink-0 text-portal-muted" />
                     )}
                     {item.id === "forum" && (
-                      <span className="text-xs font-bold bg-portal-inset text-portal-secondary px-1.5 py-0.5 rounded uppercase">Live</span>
+                      <span className="text-[10px] font-semibold bg-portal-inset text-portal-secondary border border-portal-border px-1.5 py-0.5 rounded uppercase">Live</span>
                     )}
                   </button>
                 );

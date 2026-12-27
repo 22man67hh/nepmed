@@ -10,6 +10,7 @@ import {
   Exam
 } from "../types";
 import ExamImage from "./ExamImage";
+import { buildWhatsAppHref, resolveSettingAssetUrl, type SiteSettings } from "../siteSettings";
 import LandingHomeSections from "./LandingHomeSections";
 import { defaultLandingNavigation, isLandingNavTab, landingOptionKeys, readLandingContent, type LandingNavTab } from "../landingContent";
 import { pageObject, type PageObject, type PageRecord } from "../pageContent";
@@ -71,6 +72,7 @@ interface LandingPageProps {
   dbPackages?: any[];
   dbTeams?: any[];
   dbSubjects?: any[];
+  siteSettings?: SiteSettings | null;
 }
 
 const navPath = (route: string) => normalizePageRoute(route).split(/[?#]/)[0].replace(/\/+$/, "") || "/";
@@ -106,8 +108,13 @@ export default function LandingPage({
   dbExams = [],
   dbPackages = [],
   dbTeams = [],
-  dbSubjects = []
+  dbSubjects = [],
+  siteSettings
 }: LandingPageProps) {
+  const [logoError, setLogoError] = useState(false);
+  const siteLogoUrl = resolveSettingAssetUrl(siteSettings?.logo);
+  const whatsappHref = buildWhatsAppHref(siteSettings?.whatsapp);
+  useEffect(() => { setLogoError(false); }, [siteLogoUrl]);
   // Theme state persistence in localStorage
   const [internalDarkMode, setInternalDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem("nepmed_theme");
@@ -160,7 +167,11 @@ export default function LandingPage({
   };
 
   const content = useMemo(() => readLandingContent(pageContent), [pageContent]);
-  const brandName = content.brandName;
+  const brandName = siteSettings?.name?.trim() || content.brandName;
+  const contactEmail = siteSettings?.email?.trim() || content.contactEmail;
+  const contactPhone = siteSettings?.phone?.trim() || content.contactPhone;
+  const contactLocation = siteSettings?.address?.trim() || content.contactLocation;
+  const footerDescription = siteSettings?.description?.trim() || content.footerDescription;
   const heroHighlightIndex = content.heroHighlight ? content.heroTitle.indexOf(content.heroHighlight) : -1;
 
   const targetExams = useMemo(() => dbExams.filter(exam => exam.status !== "inactive").map(exam => ({
@@ -266,8 +277,17 @@ export default function LandingPage({
             aria-label={brandName || "Home"}
             className="group flex min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="w-10 h-10 shrink-0 bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-              <Stethoscope className="w-6 h-6 text-slate-900" />
+            <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform overflow-hidden ${siteLogoUrl && !logoError ? (isDark ? "bg-slate-900 border border-slate-700" : "bg-white border border-slate-200") : "bg-emerald-500"}`}>
+              {siteLogoUrl && !logoError ? (
+                <img
+                  src={siteLogoUrl}
+                  alt={`${brandName} logo`}
+                  className="w-full h-full object-contain p-1"
+                  onError={() => setLogoError(true)}
+                />
+              ) : (
+                <Stethoscope className="w-6 h-6 text-slate-900" />
+              )}
             </div>
             <div>
               <div className="flex items-center gap-1.5">
@@ -400,7 +420,7 @@ export default function LandingPage({
               {/* Left Column: Headlines, Subtitle, CTAs & Micro Trust */}
               <div className="min-w-0 lg:col-span-7 space-y-6 text-left">
                 {/* Eyebrow Pill */}
-                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${
+                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-sm text-xs font-semibold tracking-wide ${
                   isDark
                     ? 'bg-teal-950/80 border border-teal-800/80 text-teal-300'
                     : 'bg-teal-50 border border-teal-200 text-teal-800'
@@ -940,7 +960,7 @@ export default function LandingPage({
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                          <span className="px-2.5 py-0.5 rounded-sm text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                             {set.examType ? set.examType.toUpperCase() : "GENERAL MOCK"}
                           </span>
                           {(set.questionCount ?? set.questions.length) > 0 && (
@@ -1050,7 +1070,7 @@ export default function LandingPage({
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      <span className="px-2.5 py-0.5 rounded-sm text-[11px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                         {set.examType ? set.examType.toUpperCase() : "GENERAL MOCK"}
                       </span>
                       <span className={`text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1142,7 +1162,7 @@ export default function LandingPage({
                         <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
                           <Icon className="w-5 h-5" />
                         </div>
-                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-sm ${
                           isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
                         }`}>
                           {feat.badge}
@@ -1208,7 +1228,7 @@ export default function LandingPage({
                   }`}
                 >
                   {plan.highlighted && (
-                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
+                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-sm text-xs font-extrabold uppercase tracking-wider bg-emerald-500 text-slate-950 shadow-md">
                       {plan.badge || content.pricingMostPopular}
                     </span>
                   )}
@@ -1264,7 +1284,7 @@ export default function LandingPage({
           <div className="space-y-12">
             {/* Hero Header */}
             <div className="text-center max-w-3xl mx-auto space-y-3">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500/10 landing-amber border border-amber-500/20">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm text-xs font-bold bg-amber-500/10 landing-amber border border-amber-500/20">
                 <Gift className="w-3.5 h-3.5" />
                 <span>{content.referralEyebrow}</span>
               </div>
@@ -1277,16 +1297,16 @@ export default function LandingPage({
               
               {/* Point Highlights Badges */}
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs font-bold">
-                <span className="px-3 py-1 rounded-full bg-emerald-500/10 landing-emerald border border-emerald-500/20">
+                <span className="px-3 py-1 rounded-sm bg-emerald-500/10 landing-emerald border border-emerald-500/20">
                   +{content.referralSignupPoints} Pts (Friend Signup)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-teal-500/10 landing-teal border border-teal-500/20">
+                <span className="px-3 py-1 rounded-sm bg-teal-500/10 landing-teal border border-teal-500/20">
                   +{content.referralUpgradePoints} Pts (Pro Upgrade)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-cyan-500/10 landing-cyan border border-cyan-500/20">
+                <span className="px-3 py-1 rounded-sm bg-cyan-500/10 landing-cyan border border-cyan-500/20">
                   +{content.referralFriendPoints} Pts (Friend Bonus)
                 </span>
-                <span className="px-3 py-1 rounded-full bg-amber-500/10 landing-amber border border-amber-500/20">
+                <span className="px-3 py-1 rounded-sm bg-amber-500/10 landing-amber border border-amber-500/20">
                   {content.referralCreatorPointsLabel}
                 </span>
               </div>
@@ -1527,15 +1547,26 @@ export default function LandingPage({
                 {content.contactDescription}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs font-bold">
-                <span className={`px-3.5 py-2 rounded-xl ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
-                  {content.contactEmail}
-                </span>
-                <span className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                  {content.contactPhone}
-                </span>
-                <span className={`px-3.5 py-2 rounded-xl ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
-                  {content.contactLocation}
-                </span>
+                {contactEmail && (
+                  <a href={`mailto:${contactEmail}`} className={`px-3.5 py-2 rounded-xl hover:underline ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
+                    {contactEmail}
+                  </a>
+                )}
+                {contactPhone && (
+                  <a href={`tel:${contactPhone.replace(/\s+/g, "")}`} className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:underline">
+                    {contactPhone}
+                  </a>
+                )}
+                {siteSettings?.whatsapp?.trim() && whatsappHref && (
+                  <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:underline">
+                    WhatsApp: {siteSettings.whatsapp.trim()}
+                  </a>
+                )}
+                {contactLocation && (
+                  <span className={`px-3.5 py-2 rounded-xl ${isDark ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'}`}>
+                    {contactLocation}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1552,8 +1583,17 @@ export default function LandingPage({
           
           <div className="space-y-3 md:col-span-1">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center">
-                <Stethoscope className="w-4.5 h-4.5 text-slate-900" />
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center overflow-hidden shrink-0 ${siteLogoUrl && !logoError ? (isDark ? "bg-slate-900 border border-slate-700" : "bg-white border border-slate-200") : "bg-emerald-500"}`}>
+                {siteLogoUrl && !logoError ? (
+                  <img
+                    src={siteLogoUrl}
+                    alt={`${brandName} logo`}
+                    className="w-full h-full object-contain p-0.5"
+                    onError={() => setLogoError(true)}
+                  />
+                ) : (
+                  <Stethoscope className="w-4.5 h-4.5 text-slate-900" />
+                )}
               </div>
               <span className="break-words font-extrabold text-lg tracking-tight">
                 {brandName.toLowerCase() === "prepzaa" ? (
@@ -1567,7 +1607,7 @@ export default function LandingPage({
               </span>
             </div>
             <p className="text-xs leading-relaxed">
-              {content.footerDescription}
+              {footerDescription}
             </p>
           </div>
 

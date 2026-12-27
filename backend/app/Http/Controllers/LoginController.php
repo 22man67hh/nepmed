@@ -120,7 +120,7 @@ class LoginController extends Controller
 
     public function me(Request $request)
     {
-        $user = $request->user()->load('activePackages');
+        $user = $request->user()->load(['activePackages.exams:id', 'activePackages.questionSets:id']);
         return response()->json([
             'user' => $user,
             'status' => true

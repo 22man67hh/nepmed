@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Setting extends Model
+{
+    protected $table = 'settings';
+    protected $fillable = [
+        'name',
+        'email',
+        'phone',
+        'address',
+        'favicon',
+        'description',
+        'whatsapp',
+        'under_maintenance',
+        'logo',
+    ];
+
+    protected $casts = [
+        'under_maintenance' => 'boolean',
+    ];
+}

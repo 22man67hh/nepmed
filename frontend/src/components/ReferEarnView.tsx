@@ -188,7 +188,7 @@ export default function ReferEarnView({
         <div className="absolute bottom-0 left-0 w-96 h-96 bg-portal-brand/10 rounded-full blur-3xl pointer-events-none" />
         
         <div className="max-w-3xl relative z-10 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-portal-brand/10 border border-portal-brand/20 rounded-full text-xs font-black text-portal-brand uppercase tracking-widest">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-portal-brand/10 border border-portal-brand/20 rounded-sm text-xs font-black text-portal-brand uppercase tracking-widest">
             <Gift className="w-3.5 h-3.5" />
             <span>Referral Program</span>
           </div>
@@ -273,7 +273,7 @@ export default function ReferEarnView({
               {referConfig.rules.map((rule, idx) => (
                 <div key={idx} className="bg-portal-inset p-4 rounded-xl border border-portal-border space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-portal-danger bg-portal-danger/10 px-1.5 py-0.5 rounded-full">Step {idx + 1}</span>
+                    <span className="text-xs font-black text-portal-danger bg-portal-danger/10 px-1.5 py-0.5 rounded-sm">Step {idx + 1}</span>
                   </div>
                   <p className="text-xs text-portal-secondary leading-relaxed pt-1">{rule}</p>
                 </div>

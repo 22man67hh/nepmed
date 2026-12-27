@@ -383,7 +383,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
   };
 
   const insertPresetFlowchart = () => {
-    const flowchartHTML = `<div class="flowchart-container-v my-4 bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col items-center gap-2 text-center" style="margin: 1rem 0; padding: 1rem; border: 1px solid #1e293b; background-color: #020617; border-radius: 0.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
+    const flowchartHTML = `<div class="flowchart-container-v my-4 bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col items-center gap-2 text-center" style="margin: 1rem 0; padding: 1rem; border: 1px solid #1e293b; background-color: #020617; border-radius: 0.5rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
   <div class="px-6 py-3 bg-violet-600 text-white rounded min-w-[120px] min-h-[30px]" style="padding: 0.5rem 1rem; background-color: #7c3aed; color: #ffffff; border-radius: 0.25rem; font-size: 11px;">&nbsp;</div>
   <div class="text-slate-500 text-xs" style="color: #64748b; font-size: 12px;">▼</div>
   <div class="px-6 py-3 bg-amber-600 text-white rounded min-w-[120px] min-h-[30px]" style="padding: 0.5rem 1rem; background-color: #d97706; color: #ffffff; border-radius: 0.25rem; font-size: 11px;">&nbsp;</div>
@@ -423,7 +423,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
     let flowchart = editorRef.current.querySelector(".flowchart-container-h");
     if (!flowchart) {
       // Insert a fresh horizontal flowchart
-      const containerHTML = `<div class="flowchart-container-h flex flex-row items-center justify-center gap-2 my-4 bg-slate-950/20 p-4 rounded-xl border border-slate-800" style="display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.5rem; margin: 1rem 0; padding: 1rem; border-radius: 0.75rem; border: 1px solid #1e293b; background-color: rgba(2, 6, 23, 0.2);">
+      const containerHTML = `<div class="flowchart-container-h flex flex-row items-center justify-center gap-2 my-4 bg-slate-950/20 p-4 rounded-xl border border-slate-800" style="display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.5rem; margin: 1rem 0; padding: 1rem; border-radius: 0.5rem; border: 1px solid #1e293b; background-color: rgba(2, 6, 23, 0.2);">
   <div class="px-6 py-3 bg-violet-600 text-white rounded min-w-[100px] min-h-[30px]" style="padding: 0.5rem 1rem; background-color: #7c3aed; color: #ffffff; border-radius: 0.25rem; font-size: 11px;">&nbsp;</div>
   <div class="text-slate-500 text-xs" style="color: #64748b; font-size: 12px;">▶</div>
   <div class="px-6 py-3 bg-amber-600 text-white rounded min-w-[100px] min-h-[30px]" style="padding: 0.5rem 1rem; background-color: #d97706; color: #ffffff; border-radius: 0.25rem; font-size: 11px;">&nbsp;</div>
@@ -462,7 +462,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: RichTex
       reader.onload = (event) => {
         const base64Url = event.target?.result as string;
         if (base64Url) {
-          const imageHTML = `<img src="${base64Url}" alt="Device Upload" class="max-h-72 rounded-xl border border-slate-800 my-4 shadow-lg max-w-full block mx-auto hover:opacity-95 transition-all" style="max-height: 18rem; border-radius: 0.75rem; border: 1px solid #1e293b; margin: 1rem auto; display: block; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);" /><p><br></p>`;
+          const imageHTML = `<img src="${base64Url}" alt="Device Upload" class="max-h-72 rounded-xl border border-slate-800 my-4 shadow-lg max-w-full block mx-auto hover:opacity-95 transition-all" style="max-height: 18rem; border-radius: 0.5rem; border: 1px solid #1e293b; margin: 1rem auto; display: block; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);" /><p><br></p>`;
           appendHTMLAtEnd(imageHTML);
         }
       };
